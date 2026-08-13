@@ -32,6 +32,14 @@ type MealPrefs = {
   allergies: string;
   style: string;
   mealsPerDay: number;
+  pantry?: string;
+  mealIdeas?: string;
+  seasons?: boolean | null;
+  learnSpices?: boolean;
+  weight?: number;
+  weightUnit?: "lb" | "kg";
+  macroGoal?: "lose" | "maintain" | "gain";
+  moneySaver?: boolean;
 };
 type Saved = {
   name?: string;
@@ -1580,6 +1588,13 @@ const defaultMeals: MealPrefs = {
   allergies: "",
   style: "Balanced & flexible",
   mealsPerDay: 3,
+  pantry: "",
+  mealIdeas: "",
+  seasons: null,
+  learnSpices: false,
+  weightUnit: "lb",
+  macroGoal: "maintain",
+  moneySaver: false,
 };
 function Meals({
   data,
@@ -1617,6 +1632,14 @@ function Meals({
     prefs.likes.find((x) => foodGroups[1].foods.includes(x)) || "carrots";
   const starch =
     prefs.likes.find((x) => foodGroups[3].foods.includes(x)) || "rice";
+  const weightKg = prefs.weight
+    ? prefs.weightUnit === "kg"
+      ? prefs.weight
+      : prefs.weight / 2.2046
+    : 0;
+  const proteinRange = weightKg
+    ? `${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.4 : 1.2))}–${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.8 : 1.6))}g`
+    : "Add your weight for a starting range";
   const days = [
     [
       `Creamy ${fruit} overnight oats`,
@@ -1754,6 +1777,16 @@ function Meals({
                   />
                 </label>
               </div>
+              <section className="pantry-coach">
+                <div className="coach-title"><span>♨</span><div><b>What’s in your kitchen?</b><small>List anything you have—even random odds and ends. Flow will build meals around it and suggest healthier, flavorful swaps.</small></div></div>
+                <div className="extras-grid">
+                  <label><b>Ingredients I have</b><textarea rows={4} placeholder="Chicken thighs, canned beans, tortillas, frozen broccoli, rice…" value={prefs.pantry||""} onChange={e=>setPrefs({...prefs,pantry:e.target.value})}/></label>
+                  <label><b>Meals or ideas I want to try</b><textarea rows={4} placeholder="A lighter creamy pasta, crispy tacos, grandma-style chicken…" value={prefs.mealIdeas||""} onChange={e=>setPrefs({...prefs,mealIdeas:e.target.value})}/></label>
+                </div>
+                <div className="seasoning-choice"><b>Do you normally season your food?</b><div><button className={prefs.seasons===true?"selected":""} onClick={()=>setPrefs({...prefs,seasons:true})}>Yes, bring the flavor</button><button className={prefs.seasons===false?"selected":""} onClick={()=>setPrefs({...prefs,seasons:false})}>Not really</button></div></div>
+                {prefs.seasons===false&&<div className="spice-invite"><p><b>Want Grandma Flow to teach you?</b><small>Recipes will include friendly, exact spice measurements and explain when to add them—bold flavor, sensible sodium.</small></p><button className={prefs.learnSpices?"selected":""} onClick={()=>setPrefs({...prefs,learnSpices:!prefs.learnSpices})}>{prefs.learnSpices?"✓ Teach me":"Yes, teach me"}</button></div>}
+                <label className="money-toggle"><input type="checkbox" checked={prefs.moneySaver||false} onChange={e=>setPrefs({...prefs,moneySaver:e.target.checked})}/><span><b>Money Saver mode</b><small>Favor frozen and store-brand foods, economical proteins, planned leftovers, and batch recipes. Great for frozen ground turkey or a flavorful half-turkey, half-70/30-beef blend.</small></span></label>
+              </section>
               <div className="health-box">
                 <span>♡</span>
                 <div>
@@ -1824,7 +1857,10 @@ function Meals({
                     <option value="5">3 meals + 2 snacks</option>
                   </select>
                 </label>
+                <label>Goal<select value={prefs.macroGoal||"maintain"} onChange={e=>setPrefs({...prefs,macroGoal:e.target.value as MealPrefs["macroGoal"]})}><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label>
+                <label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||"lb"} onChange={e=>setPrefs({...prefs,weightUnit:e.target.value as "lb"|"kg"})}><option>lb</option><option>kg</option></select></div></label>
               </div>
+              <div className="macro-guide"><span>PROTEIN STARTING RANGE</span><b>{proteinRange}</b><p>There isn’t one universal 100g rule. Flow uses body weight and goal for an educational starting range, then spreads protein across meals. Health conditions, pregnancy, or therapeutic diets should be reviewed with a clinician or dietitian.</p></div>
               <button className="primary meal-generate" onClick={save}>
                 ✦ Build my meal flow <span>→</span>
               </button>
@@ -1862,6 +1898,7 @@ function Meals({
               </p>
             </div>
           )}
+          {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Using your ${prefs.pantry.split(",").slice(0,4).join(", ")}, start with a flexible bowl, skillet, soup, wrap, or sheet-pan meal.`:"We’ll adapt the meal idea you shared."}</p><div><b>Healthier, still delicious</b><small>Use Greek yogurt for part of heavy cream or sour cream; blend cottage cheese into sauces; bulk ground meat with beans or mushrooms; air-fry or roast for crispness; use broth, citrus, herbs, and toasted spices before adding extra oil.</small></div><div><b>Easy protein boosts</b><small>Stir egg whites into oats or eggs, add blended cottage cheese to pasta sauce, mix Greek yogurt into dips, add beans to taco meat, or finish bowls with tuna, chicken, tofu, or edamame. Choose additions that match your needs rather than chasing a fixed number.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s all-purpose blend · for 1 pound of protein</b><small>1 tsp smoked paprika · 1 tsp garlic powder · ½ tsp onion powder · ½ tsp dried thyme · ¼ tsp black pepper · ¼ tsp salt. Mix first, season both sides, rest 10 minutes, then cook. Finish with 1–2 tsp lemon juice to wake everything up.</small></div>}</section>}
           <div className="meal-week">
             {days.map((meals, i) => (
               <article key={i}>
