@@ -2465,6 +2465,25 @@ main {
   gap: 4px;
   margin: 22px auto 15px;
 }
+.real-form-diagram {
+  margin: 20px auto 14px;
+  max-width: 520px;
+}
+.real-form-diagram > div {
+  width: 100%;
+  aspect-ratio: 1.5;
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  border: 1px solid #dfe9e5;
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(50, 86, 76, 0.10);
+}
+.real-form-diagram figcaption {
+  margin-top: 8px;
+  color: #668078;
+  font-size: 12px;
+  text-align: center;
+}
 .move-picture > div > span {
   font-size: 7px;
   letter-spacing: 1px;

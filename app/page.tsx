@@ -287,12 +287,65 @@ const environments = [
   "Resistance bands",
   "Dumbbells",
   "Machines",
+  "Pole",
   "Low-impact",
   "Mobility",
   "Stretching",
   "Dance-inspired",
   "Mixed",
 ];
+
+const visualExerciseNames: Record<string, string[]> = {
+  bed: ["Bed glute bridge", "Bed heel slide", "Side-lying leg lift on bed", "Seated bed march"],
+  chair: ["Chair sit-to-stand", "Seated chair row with band", "Chair-supported calf raise", "Seated knee extension"],
+  gym: ["Dumbbell goblet squat", "Dumbbell Romanian deadlift", "One-arm dumbbell row", "Dumbbell shoulder press", "Leg press machine", "Seated cable row", "Lat pull-down machine", "Chest press machine"],
+  bands: ["Resistance-band lateral walk", "Band chest press", "Band pull-apart", "Band glute kick-back"],
+  pole: ["Beginner pole-supported squat", "Pole-supported calf raise", "Pole-supported standing balance", "Pole walk-around"],
+  mobility: ["Cat-cow mobility", "Child's pose", "Hip flexor stretch", "Seated hamstring stretch", "Standing thoracic rotation", "Ankle mobility rock", "Wall angel"],
+  dance: ["Dance side step", "Dance knee lift", "Low-impact grapevine", "Standing overhead reach"],
+  floor: ["Floor bird dog", "Floor dead bug", "Floor clamshell", "Modified knee push-up", "Bodyweight squat", "Standing wall push-up"],
+};
+
+function exerciseFromName(name: string): Exercise {
+  const timed = /walk|stretch|pose|balance|mobility|angel|grapevine/i.test(name);
+  return {
+    name,
+    ...(timed ? { seconds: 40 } : { reps: 12 }),
+    sets: /stretch|pose/i.test(name) ? 2 : 3,
+    rest: 30,
+    target: /row|pull|press|push|angel/i.test(name) ? "Upper body · posture" : /dead bug|bird dog/i.test(name) ? "Core · balance" : "Lower body · stability",
+    why: "Supports your selected goals with controlled, practical movement.",
+    cue: "Move slowly, keep a comfortable range, and stop if you feel pain.",
+    equipment: /bed/i.test(name) ? "Bed" : /chair/i.test(name) ? "Chair" : /pole/i.test(name) ? "Stable pole" : /dumbbell/i.test(name) ? "Dumbbells" : /band/i.test(name) ? "Resistance band" : /machine|cable|lat pull/i.test(name) ? "Gym machine" : "None",
+    modification: "Use a smaller range or fewer repetitions.",
+  };
+}
+
+function generateVisualPlan(draft: Saved): Workout[] {
+  if (draft.environments.includes("Water / pool")) return demoPlan;
+  const selected = draft.environments;
+  const keys = selected.flatMap((x) => {
+    if (/bed/i.test(x)) return ["bed"];
+    if (/chair/i.test(x)) return ["chair"];
+    if (/gym|machine|dumbbell/i.test(x)) return ["gym"];
+    if (/band/i.test(x)) return ["bands"];
+    if (/pole/i.test(x)) return ["pole"];
+    if (/mobility|stretch/i.test(x)) return ["mobility"];
+    if (/dance/i.test(x)) return ["dance"];
+    return ["floor"];
+  });
+  const names = [...new Set((keys.length ? keys : ["floor"]).flatMap((k) => visualExerciseNames[k]))];
+  const count = Math.max(2, Math.min(draft.days || 3, 5));
+  return Array.from({ length: count }, (_, day) => {
+    const rotated = [...names.slice(day * 2), ...names.slice(0, day * 2)].slice(0, Math.min(6, names.length));
+    return {
+      title: `${selected[0] || "Home"} Flow ${day + 1}`,
+      focus: day % 2 ? "Core · balance · mobility" : "Strength · confident movement",
+      duration: draft.activity === "Sedentary" ? 20 : draft.activity === "Very active" ? 40 : 30,
+      exercises: rotated.map(exerciseFromName),
+    };
+  });
+}
 
 export default function FlowFitness() {
   const [screen, setScreen] = useState<Screen>("home");
@@ -724,10 +777,11 @@ function Builder({
 }) {
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
+  const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const next = () =>
     step < 6
       ? setStep(step + 1)
-      : (setData({ ...draft, plan: demoPlan, onboarded: true }), go("plan"));
+      : (setData({ ...draft, plan: generatedPlan, onboarded: true }), go("plan"));
   return (
     <div className="page builder">
       <Header
@@ -873,12 +927,12 @@ function Builder({
         {step === 6 && (
           <div className="meet-flow">
             <span className="big-check">✓</span>
-            <h2>Your 3-day Water Flow is ready</h2>
+            <h2>Your {generatedPlan.length}-day {draft.environments[0] || "Home"} Flow is ready</h2>
             <p>
               Built to gradually rebuild your right hip, strengthen your back,
               and improve balance—with modest side-specific volume.
             </p>
-            {demoPlan.map((w, i) => (
+            {generatedPlan.map((w, i) => (
               <div key={w.title}>
                 <span>{["MON", "WED", "FRI"][i]}</span>
                 <b>{w.title}</b>
@@ -1112,7 +1166,7 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
             {ei === 0 ? "WARM-UP DEMONSTRATION" : "EXERCISE DEMONSTRATION"}
           </span>
           <h3>{ex.name}</h3>
-          <MovePicture name={ex.name} />
+          <FormDiagram name={ex.name} />
           <div className="demo-steps">
             <b>1 · Start</b>
             <p>
@@ -1228,6 +1282,13 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
     </div>
   );
 }
+const formLibraries=[
+  {src:"/exercise-form-library.png",names:["forward water walking","backward water walking","standing hip abduction","diagonal kick-backs","straight-leg kick-backs","knee drive to kick-back","submerged step-ups","supported single-leg squat","water rows","water lat pull-downs","straight-arm water pull-downs","reverse water fly","standing abdominal bracing","controlled stomach vacuum","knee-to-chest marches","pool-wall flutter kicks"]},
+  {src:"/exercise-bed-chair-floor.png",names:["bed glute bridge","bed heel slide","side-lying leg lift","seated bed march","chair sit-to-stand","seated chair row","chair-supported calf raise","seated knee extension","bird dog","dead bug","clamshell","modified knee push-up","wall push-up","standing side bend","walking posture","standing balance"]},
+  {src:"/exercise-gym-equipment.png",names:["goblet squat","romanian deadlift","one-arm dumbbell row","dumbbell shoulder press","band lateral walk","band chest press","band pull-apart","band glute kick-back","leg press","seated cable row","lat pull-down machine","chest press machine","gym step-up","incline bench push-up","walking lunge","bodyweight squat"]},
+  {src:"/exercise-mobility-dance-pole.png",names:["cat-cow","child's pose","hip flexor stretch","seated hamstring stretch","thoracic rotation","ankle mobility","yoga flow","dance side step","dance knee lift","grapevine","pole-supported squat","pole-supported calf raise","pole-supported standing balance","pole walk-around","overhead reach","wall angel"]}
+];
+function FormDiagram({name}:{name:string}){const n=name.toLowerCase();let lib=formLibraries[0],index=-1;for(const candidate of formLibraries){const match=candidate.names.findIndex(x=>n.includes(x)||x.includes(n));if(match>=0){lib=candidate;index=match;break}}if(index<0)index=0;const col=index%4,row=Math.floor(index/4);return <figure className="real-form-diagram"><div style={{backgroundImage:`url(${lib.src})`,backgroundPosition:`${col*33.333}% ${row*33.333}%`}} role="img" aria-label={`Start and finish form diagram for ${name}`}/><figcaption>Start and finish positions · follow the arrow</figcaption></figure>}
 function MovePicture({ name }: { name: string }) {
   const kind = /walk|march/i.test(name)
     ? "walk"
