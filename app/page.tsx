@@ -40,6 +40,9 @@ type MealPrefs = {
   weightUnit?: "lb" | "kg";
   macroGoal?: "lose" | "maintain" | "gain";
   moneySaver?: boolean;
+  groceryStore?: string;
+  locationChoice?: "location" | "store";
+  coordinates?: { latitude: number; longitude: number };
 };
 type Saved = {
   name?: string;
@@ -1656,6 +1659,7 @@ const defaultMeals: MealPrefs = {
   weightUnit: "lb",
   macroGoal: "maintain",
   moneySaver: false,
+  groceryStore: "",
 };
 function Meals({
   data,
@@ -1669,6 +1673,9 @@ function Meals({
     data.mealPrefs ? "plan" : "setup",
   );
   const [category, setCategory] = useState(0);
+  const [planVersion, setPlanVersion] = useState(0);
+  const [showGrocery, setShowGrocery] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
   const toggle = (food: string, kind: "likes" | "dislikes") =>
     setPrefs((p) => {
       const other = kind === "likes" ? "dislikes" : "likes";
@@ -1685,6 +1692,7 @@ function Meals({
     setMode("plan");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const pantryItems = (prefs.pantry || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
   const protein =
     prefs.likes.find((x) => foodGroups[0].foods.includes(x)) || "chicken";
   const fruit =
@@ -1701,26 +1709,30 @@ function Meals({
   const proteinRange = weightKg
     ? `${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.4 : 1.2))}–${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.8 : 1.6))}g`
     : "Add your weight for a starting range";
-  const days = [
-    [
-      `Creamy ${fruit} overnight oats`,
-      `${protein} & ${starch} power bowl`,
-      `Sheet-pan ${protein} with ${veg}`,
-      "Greek yogurt + fruit",
-    ],
-    [
-      `${protein} breakfast wrap`,
-      `${protein} crunch salad`,
-      `Cozy ${protein} and ${starch} skillet`,
-      `${fruit} smoothie`,
-    ],
-    [
-      `${fruit} oat pancakes`,
-      `${protein} & cucumber rice bowl`,
-      `Simple ${protein}, potato & ${veg} plate`,
-      "Apple + yogurt",
-    ],
+  const pantryLead = pantryItems.length ? pantryItems : [protein, starch, veg];
+  const dayTemplates = [
+    [`Creamy ${fruit} overnight oats`, `${pantryLead[0]} & ${pantryLead[1] || starch} power bowl`, `Sheet-pan ${pantryLead[0]} with ${pantryLead[2] || veg}`, "Greek yogurt + fruit"],
+    [`${protein} breakfast wrap`, `${pantryLead[1] || protein} crunch salad`, `Cozy ${pantryLead[0]} and ${starch} skillet`, `${fruit} smoothie`],
+    [`${fruit} oat pancakes`, `${pantryLead[0]} & cucumber rice bowl`, `Simple ${pantryLead[1] || protein}, potato & ${veg} plate`, "Apple + yogurt"],
+    [`Savory ${pantryLead[0]} breakfast bowl`, `Leftover ${pantryLead[1] || protein} wrap`, `${protein} taco skillet`, "Cottage cheese + fruit"],
+    [`${fruit} yogurt crunch`, `${pantryLead[2] || veg} and ${protein} soup`, `Grandma Flow ${protein} meatloaf plate`, "Seasoned popcorn + yogurt"],
+    [`Protein oatmeal with ${fruit}`, `${pantryLead[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
+    [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
   ];
+  const days = planVersion % 2 ? [...dayTemplates.slice(3), ...dayTemplates.slice(0, 3)] : dayTemplates;
+  const staples = [protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
+  const groceryItems = staples.filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
+  const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
+  const useLocation = () => {
+    setPrefs({...prefs, locationChoice:"location"});
+    if (!navigator.geolocation) return setLocationMessage("Location is not supported in this browser. Choose a favorite store instead.");
+    setLocationMessage("Checking your location…");
+    navigator.geolocation.getCurrentPosition(
+      p => { setPrefs(current => ({...current, locationChoice:"location", coordinates:{latitude:p.coords.latitude,longitude:p.coords.longitude}})); setLocationMessage("Location added for nearby-store comparisons."); },
+      () => setLocationMessage("Location wasn’t shared. Enter a favorite store instead."),
+      {enableHighAccuracy:false,timeout:8000}
+    );
+  };
   return (
     <div className="page meals-page">
       <Header
@@ -1935,7 +1947,7 @@ function Meals({
               <span>THIS WEEK’S APPROACH</span>
               <h2>{prefs.style}</h2>
               <p>
-                Familiar foods · {prefs.mealsPerDay} eating moments ·
+                Familiar foods · {prefs.mealsPerDay === 3 ? "3 meals per day" : prefs.mealsPerDay === 4 ? "3 meals + 1 snack per day" : "3 meals + 2 snacks per day"} ·
                 workout-supportive
               </p>
             </div>
@@ -1960,12 +1972,13 @@ function Meals({
             </div>
           )}
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Using your ${prefs.pantry.split(",").slice(0,4).join(", ")}, start with a flexible bowl, skillet, soup, wrap, or sheet-pan meal.`:"We’ll adapt the meal idea you shared."}</p><div><b>Healthier, still delicious</b><small>Use Greek yogurt for part of heavy cream or sour cream; blend cottage cheese into sauces; bulk ground meat with beans or mushrooms; air-fry or roast for crispness; use broth, citrus, herbs, and toasted spices before adding extra oil.</small></div><div><b>Easy protein boosts</b><small>Stir egg whites into oats or eggs, add blended cottage cheese to pasta sauce, mix Greek yogurt into dips, add beans to taco meat, or finish bowls with tuna, chicken, tofu, or edamame. Choose additions that match your needs rather than chasing a fixed number.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s all-purpose blend · for 1 pound of protein</b><small>1 tsp smoked paprika · 1 tsp garlic powder · ½ tsp onion powder · ½ tsp dried thyme · ¼ tsp black pepper · ¼ tsp salt. Mix first, season both sides, rest 10 minutes, then cook. Finish with 1–2 tsp lemon juice to wake everything up.</small></div>}</section>}
+          {pantryItems.length>0&&<section className="pantry-priority"><div><span>PANTRY-FIRST PLAN</span><h3>Your kitchen ingredients come first</h3><p>The meals below prioritize {pantryItems.slice(0,5).join(", ")}. Anything else becomes an optional grocery item.</p></div><button onClick={()=>setPlanVersion(v=>v+1)}>Make me a different 7-day plan</button></section>}
           <div className="meal-week">
             {days.map((meals, i) => (
               <article key={i}>
                 <div className="meal-day">
-                  <span>{["MON", "TUE", "WED"][i]}</span>
-                  <b>{["Pool Flow", "Recovery Day", "Core + Balance"][i]}</b>
+                  <span>{["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"][i]}</span>
+                  <b>{i === 1 || i === 5 ? "Recovery Day" : "Daily Meal Flow"}</b>
                   <small>{i === 1 ? "Rest & restore" : "Training day"}</small>
                 </div>
                 <div className="meal-list">
@@ -1993,6 +2006,16 @@ function Meals({
               </article>
             ))}
           </div>
+          <section className="grocery-builder">
+            <div><span>OPTIONAL GROCERY HELPER</span><h3>Want a list for what you’re missing?</h3><p>Flow keeps pantry ingredients off the list and estimates the remaining basics.</p></div>
+            {!showGrocery?<div className="grocery-actions"><button className="primary" onClick={()=>setShowGrocery(true)}>Yes, make my list</button><button onClick={()=>setShowGrocery(false)}>Not now</button></div>:<div className="grocery-panel">
+              <ul>{groceryItems.map(x=><li key={x}><span>✓</span>{x}</li>)}</ul>
+              <div className="store-choice"><b>How should Flow compare stores?</b><button onClick={useLocation}>Share my location</button><button onClick={()=>setPrefs({...prefs,locationChoice:"store"})}>I’ll choose my store</button></div>
+              {prefs.locationChoice==="store"&&<label>Favorite store<input placeholder="Walmart, Aldi, Kroger…" value={prefs.groceryStore||""} onChange={e=>setPrefs({...prefs,groceryStore:e.target.value})} onBlur={()=>setData({...data,mealPrefs:prefs})}/></label>}
+              {locationMessage&&<p className="location-note">{locationMessage}</p>}
+              <div className="bill-estimate"><span>ESTIMATED BILL</span><b>${estimatedTotal.toFixed(2)}</b><small>{prefs.groceryStore?`Estimated at ${prefs.groceryStore}`:prefs.coordinates?"Nearby value-store estimate":"Typical store-brand estimate"}. Prices vary by store, size, sales, and location; confirm current prices before shopping.</small></div>
+            </div>}
+          </section>
           <div className="meal-foot">
             <div>
               <span>✦</span>
