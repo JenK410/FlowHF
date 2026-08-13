@@ -2,92 +2,2032 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-type Screen = "home" | "builder" | "plan" | "meals" | "workout" | "progress" | "profile";
-type Exercise = { name: string; reps?: number; seconds?: number; sets: number; rest: number; target: string; why: string; side?: string; cue: string; equipment: string; modification: string };
-type Workout = { title: string; focus: string; duration: number; exercises: Exercise[] };
-type MealPrefs = { likes:string[]; dislikes:string[]; extrasLiked:string; extrasDisliked:string; health:string; allergies:string; style:string; mealsPerDay:number };
-type Saved = { name?:string; onboarded: boolean; goal: string; environments: string[]; activity: string; experience: string; days: number; happiness: number; completed: number; minutes: number; streak: number; checkins: {date:string; score:number; energy:number}[]; plan: Workout[]; mealPrefs?:MealPrefs };
+type Screen =
+  "home" | "builder" | "plan" | "meals" | "workout" | "progress" | "profile";
+type Exercise = {
+  name: string;
+  reps?: number;
+  seconds?: number;
+  sets: number;
+  rest: number;
+  target: string;
+  why: string;
+  side?: string;
+  cue: string;
+  equipment: string;
+  modification: string;
+};
+type Workout = {
+  title: string;
+  focus: string;
+  duration: number;
+  exercises: Exercise[];
+};
+type MealPrefs = {
+  likes: string[];
+  dislikes: string[];
+  extrasLiked: string;
+  extrasDisliked: string;
+  health: string;
+  allergies: string;
+  style: string;
+  mealsPerDay: number;
+};
+type Saved = {
+  name?: string;
+  onboarded: boolean;
+  goal: string;
+  environments: string[];
+  activity: string;
+  experience: string;
+  days: number;
+  happiness: number;
+  completed: number;
+  minutes: number;
+  streak: number;
+  checkins: { date: string; score: number; energy: number }[];
+  plan: Workout[];
+  mealPrefs?: MealPrefs;
+};
 
 const demoPlan: Workout[] = [
-  { title: "Right Hip + Back Flow", focus: "Hip balance · Back strength", duration: 32, exercises: [
-    { name:"Forward water walking", seconds:120, sets:1, rest:20, target:"Full body warm-up", why:"Raises your heart rate gently while the water supports your joints.", cue:"Stand tall and drive through the whole foot.", equipment:"Pool", modification:"Walk slower in shallower water." },
-    { name:"Right standing hip abduction", reps:12, sets:3, rest:30, target:"Right outer hip", side:"Right", why:"Adds modest extra volume to help rebuild the right hip.", cue:"Stay tall; lead with your heel.", equipment:"Pool wall", modification:"Use a smaller range." },
-    { name:"Left standing hip abduction", reps:12, sets:2, rest:30, target:"Left outer hip", side:"Left", why:"Maintains strength while the right side catches up.", cue:"Keep hips facing forward.", equipment:"Pool wall", modification:"Use a smaller range." },
-    { name:"Water rows", reps:15, sets:3, rest:30, target:"Upper back · Arms", why:"Builds the back and improves upper-body shape and posture.", cue:"Pull elbows back and squeeze shoulder blades.", equipment:"Water dumbbells optional", modification:"Open your hands to reduce resistance." },
-    { name:"Standing abdominal bracing", seconds:30, sets:3, rest:20, target:"Deep core", why:"Improves core control and supports a more defined silhouette.", cue:"Exhale, then gently tighten around your middle.", equipment:"None", modification:"Brace for 15 seconds." },
-  ]},
-  { title: "Core + Balance Reset", focus: "Core control · Stability", duration: 24, exercises: [
-    { name:"Backward water walking", seconds:90, sets:1, rest:20, target:"Hips · Legs", why:"Challenges balance in a low-impact way.", cue:"Take small controlled steps.", equipment:"Pool", modification:"Hold the pool wall." },
-    { name:"Knee-to-chest marches", reps:16, sets:3, rest:25, target:"Core · Hip flexors", why:"Builds coordination and standing core strength.", cue:"Stay long through your spine.", equipment:"Pool", modification:"Lift the knee lower." },
-    { name:"Supported single-leg squat", reps:8, sets:2, rest:35, target:"Glutes · Balance", side:"Each side", why:"Develops side-specific control and confidence.", cue:"Sit hips back and keep knee over toes.", equipment:"Pool wall", modification:"Use a shallow bend." },
-    { name:"Reverse water fly", reps:12, sets:3, rest:30, target:"Upper back", why:"Supports back development and open posture.", cue:"Keep shoulders down as arms sweep back.", equipment:"Water", modification:"Move hands closer to the surface." },
-  ]},
-  { title: "Glute + Back Progression", focus: "Right glute · Lats", duration: 34, exercises: [
-    { name:"Diagonal kick-backs", reps:12, sets:3, rest:30, target:"Right glute", side:"Right", why:"Trains the glute through a slightly different angle.", cue:"Move from your hip, not your low back.", equipment:"Pool wall", modification:"Shorten the range." },
-    { name:"Diagonal kick-backs", reps:12, sets:2, rest:30, target:"Left glute", side:"Left", why:"Maintains balanced movement quality.", cue:"Keep your ribs stacked over hips.", equipment:"Pool wall", modification:"Shorten the range." },
-    { name:"Water lat pull-downs", reps:15, sets:3, rest:30, target:"Lats · Back", why:"Builds back strength using water resistance.", cue:"Pull elbows toward your pockets.", equipment:"Water dumbbells optional", modification:"Use open hands." },
-    { name:"Pool-wall flutter kicks", seconds:30, sets:3, rest:25, target:"Glutes · Core", why:"Adds conditioning while reinforcing hip extension.", cue:"Kick from the hip with soft knees.", equipment:"Pool wall", modification:"Work for 15 seconds." },
-  ]}
+  {
+    title: "Right Hip + Back Flow",
+    focus: "Hip balance · Back strength",
+    duration: 32,
+    exercises: [
+      {
+        name: "Forward water walking",
+        seconds: 120,
+        sets: 1,
+        rest: 20,
+        target: "Full body warm-up",
+        why: "Raises your heart rate gently while the water supports your joints.",
+        cue: "Stand tall and drive through the whole foot.",
+        equipment: "Pool",
+        modification: "Walk slower in shallower water.",
+      },
+      {
+        name: "Right standing hip abduction",
+        reps: 12,
+        sets: 3,
+        rest: 30,
+        target: "Right outer hip",
+        side: "Right",
+        why: "Adds modest extra volume to help rebuild the right hip.",
+        cue: "Stay tall; lead with your heel.",
+        equipment: "Pool wall",
+        modification: "Use a smaller range.",
+      },
+      {
+        name: "Left standing hip abduction",
+        reps: 12,
+        sets: 2,
+        rest: 30,
+        target: "Left outer hip",
+        side: "Left",
+        why: "Maintains strength while the right side catches up.",
+        cue: "Keep hips facing forward.",
+        equipment: "Pool wall",
+        modification: "Use a smaller range.",
+      },
+      {
+        name: "Water rows",
+        reps: 15,
+        sets: 3,
+        rest: 30,
+        target: "Upper back · Arms",
+        why: "Builds the back and improves upper-body shape and posture.",
+        cue: "Pull elbows back and squeeze shoulder blades.",
+        equipment: "Water dumbbells optional",
+        modification: "Open your hands to reduce resistance.",
+      },
+      {
+        name: "Standing abdominal bracing",
+        seconds: 30,
+        sets: 3,
+        rest: 20,
+        target: "Deep core",
+        why: "Improves core control and supports a more defined silhouette.",
+        cue: "Exhale, then gently tighten around your middle.",
+        equipment: "None",
+        modification: "Brace for 15 seconds.",
+      },
+    ],
+  },
+  {
+    title: "Core + Balance Reset",
+    focus: "Core control · Stability",
+    duration: 24,
+    exercises: [
+      {
+        name: "Backward water walking",
+        seconds: 90,
+        sets: 1,
+        rest: 20,
+        target: "Hips · Legs",
+        why: "Challenges balance in a low-impact way.",
+        cue: "Take small controlled steps.",
+        equipment: "Pool",
+        modification: "Hold the pool wall.",
+      },
+      {
+        name: "Knee-to-chest marches",
+        reps: 16,
+        sets: 3,
+        rest: 25,
+        target: "Core · Hip flexors",
+        why: "Builds coordination and standing core strength.",
+        cue: "Stay long through your spine.",
+        equipment: "Pool",
+        modification: "Lift the knee lower.",
+      },
+      {
+        name: "Supported single-leg squat",
+        reps: 8,
+        sets: 2,
+        rest: 35,
+        target: "Glutes · Balance",
+        side: "Each side",
+        why: "Develops side-specific control and confidence.",
+        cue: "Sit hips back and keep knee over toes.",
+        equipment: "Pool wall",
+        modification: "Use a shallow bend.",
+      },
+      {
+        name: "Reverse water fly",
+        reps: 12,
+        sets: 3,
+        rest: 30,
+        target: "Upper back",
+        why: "Supports back development and open posture.",
+        cue: "Keep shoulders down as arms sweep back.",
+        equipment: "Water",
+        modification: "Move hands closer to the surface.",
+      },
+    ],
+  },
+  {
+    title: "Glute + Back Progression",
+    focus: "Right glute · Lats",
+    duration: 34,
+    exercises: [
+      {
+        name: "Diagonal kick-backs",
+        reps: 12,
+        sets: 3,
+        rest: 30,
+        target: "Right glute",
+        side: "Right",
+        why: "Trains the glute through a slightly different angle.",
+        cue: "Move from your hip, not your low back.",
+        equipment: "Pool wall",
+        modification: "Shorten the range.",
+      },
+      {
+        name: "Diagonal kick-backs",
+        reps: 12,
+        sets: 2,
+        rest: 30,
+        target: "Left glute",
+        side: "Left",
+        why: "Maintains balanced movement quality.",
+        cue: "Keep your ribs stacked over hips.",
+        equipment: "Pool wall",
+        modification: "Shorten the range.",
+      },
+      {
+        name: "Water lat pull-downs",
+        reps: 15,
+        sets: 3,
+        rest: 30,
+        target: "Lats · Back",
+        why: "Builds back strength using water resistance.",
+        cue: "Pull elbows toward your pockets.",
+        equipment: "Water dumbbells optional",
+        modification: "Use open hands.",
+      },
+      {
+        name: "Pool-wall flutter kicks",
+        seconds: 30,
+        sets: 3,
+        rest: 25,
+        target: "Glutes · Core",
+        why: "Adds conditioning while reinforcing hip extension.",
+        cue: "Kick from the hip with soft knees.",
+        equipment: "Pool wall",
+        modification: "Work for 15 seconds.",
+      },
+    ],
+  },
 ];
 
-const demoInitial: Saved = { onboarded:true, goal:"Rebuild my right hip, improve hip balance, build my back, and create more waist definition.", environments:["Water / pool","Low-impact"], activity:"Lightly active", experience:"Beginner", days:3, happiness:7, completed:8, minutes:214, streak:3, checkins:[{date:"Jul 18",score:6,energy:5},{date:"Jul 25",score:7,energy:6},{date:"Aug 1",score:7,energy:7},{date:"Today",score:8,energy:7}], plan:demoPlan };
-const cleanInitial: Saved = {onboarded:false,goal:"",environments:[],activity:"Sedentary",experience:"Completely new to exercise",days:3,happiness:5,completed:0,minutes:0,streak:0,checkins:[],plan:demoPlan};
+const demoInitial: Saved = {
+  onboarded: true,
+  goal: "Rebuild my right hip, improve hip balance, build my back, and create more waist definition.",
+  environments: ["Water / pool", "Low-impact"],
+  activity: "Lightly active",
+  experience: "Beginner",
+  days: 3,
+  happiness: 7,
+  completed: 8,
+  minutes: 214,
+  streak: 3,
+  checkins: [
+    { date: "Jul 18", score: 6, energy: 5 },
+    { date: "Jul 25", score: 7, energy: 6 },
+    { date: "Aug 1", score: 7, energy: 7 },
+    { date: "Today", score: 8, energy: 7 },
+  ],
+  plan: demoPlan,
+};
+const cleanInitial: Saved = {
+  onboarded: false,
+  goal: "",
+  environments: [],
+  activity: "Sedentary",
+  experience: "Completely new to exercise",
+  days: 3,
+  happiness: 5,
+  completed: 0,
+  minutes: 0,
+  streak: 0,
+  checkins: [],
+  plan: demoPlan,
+};
 
-const nav = [{id:"home",label:"Home",icon:"⌂"},{id:"builder",label:"Build My Plan",mobile:"Plan",icon:"✦"},{id:"workout",label:"Today",mobile:"Start",icon:"▶"},{id:"plan",label:"My Plan",icon:"▤"},{id:"meals",label:"Meal Plan",icon:"♧"},{id:"progress",label:"Progress",icon:"↗"},{id:"profile",label:"Profile",icon:"○"}] as const;
-const environments=["Water / pool","Home","Gym","Outdoors","Bed","Chair","Floor","Standing only","Walking","Bodyweight","Resistance bands","Dumbbells","Machines","Low-impact","Mobility","Stretching","Dance-inspired","Mixed"];
+const nav = [
+  { id: "home", label: "Home", icon: "⌂" },
+  { id: "builder", label: "Build My Plan", mobile: "Plan", icon: "✦" },
+  { id: "workout", label: "Today", mobile: "Start", icon: "▶" },
+  { id: "plan", label: "My Plan", icon: "▤" },
+  { id: "meals", label: "Meal Plan", icon: "♧" },
+  { id: "progress", label: "Progress", icon: "↗" },
+  { id: "profile", label: "Profile", icon: "○" },
+] as const;
+const environments = [
+  "Water / pool",
+  "Home",
+  "Gym",
+  "Outdoors",
+  "Bed",
+  "Chair",
+  "Floor",
+  "Standing only",
+  "Walking",
+  "Bodyweight",
+  "Resistance bands",
+  "Dumbbells",
+  "Machines",
+  "Low-impact",
+  "Mobility",
+  "Stretching",
+  "Dance-inspired",
+  "Mixed",
+];
 
-export default function FlowFitness(){
-  const [screen,setScreen]=useState<Screen>("home"); const [data,setData]=useState<Saved>(cleanInitial); const [loaded,setLoaded]=useState(false); const [started,setStarted]=useState(false);
-  useEffect(()=>{const s=localStorage.getItem("flow-fitness"); if(s) try{const saved=JSON.parse(s) as Saved;const wasBundledDemo=saved.goal===demoInitial.goal&&saved.completed===demoInitial.completed&&!saved.mealPrefs;if(!wasBundledDemo){setData(saved);setStarted(saved.onboarded)}}catch{} const route=history.state?.flowScreen as Screen|"welcome"|undefined;if(route&&route!=="welcome"){setScreen(route);setStarted(true)}else history.replaceState({flowScreen:s?"home":"welcome"},"");setLoaded(true)},[]);
-  useEffect(()=>{const back=(e:PopStateEvent)=>{const route=e.state?.flowScreen as Screen|"welcome"|undefined;if(!route||route==="welcome"){setStarted(false);setScreen("home")}else{setStarted(true);setScreen(route)}window.scrollTo(0,0)};addEventListener("popstate",back);return()=>removeEventListener("popstate",back)},[]);
-  useEffect(()=>{if(loaded&&started)localStorage.setItem("flow-fitness",JSON.stringify(data))},[data,loaded,started]);
-  const go=(s:Screen)=>{history.pushState({flowScreen:s},"");setScreen(s);window.scrollTo({top:0,behavior:"smooth"})};
-  const clearData=()=>{localStorage.removeItem("flow-fitness");setData(cleanInitial);setStarted(false);history.pushState({flowScreen:"welcome"},"");setScreen("home")};
-  if(!loaded)return null;
-  if(!started)return <Welcome start={()=>{setData(cleanInitial);setStarted(true);history.pushState({flowScreen:"builder"},"");setScreen("builder")}} demo={()=>{setData(demoInitial);setStarted(true);history.pushState({flowScreen:"home"},"");setScreen("home")}}/>;
-  return <div className="app-shell">
-    <aside className="sidebar"><button className="brand" onClick={()=>go("home")}><span className="brandmark">f</span><span>flow <b>fitness</b></span></button><div className="nav-label">MENU</div><nav>{nav.map(n=><button key={n.id} className={screen===n.id?"active":""} onClick={()=>go(n.id as Screen)}><span>{n.icon}</span>{n.label}</button>)}</nav><div className="side-quote"><span>✦</span><b>Move with your body.</b><p>Your plan adapts as you grow.</p></div><button className="profile-mini" onClick={()=>go("profile")}><span className="avatar">JM</span><span><b>Jamie Morgan</b><small>View profile</small></span><span>›</span></button></aside>
-    <main>{screen==="home"&&<Home data={data} go={go}/>} {screen==="builder"&&<Builder data={data} setData={setData} go={go}/>} {screen==="plan"&&<Plan data={data} go={go}/>} {screen==="meals"&&<Meals data={data} setData={setData}/>} {screen==="workout"&&<Live workout={data.plan[0]} finish={()=>{setData(d=>({...d,completed:d.completed+1,minutes:d.minutes+d.plan[0].duration,streak:d.streak+1}));go("home")}}/>} {screen==="progress"&&<Progress data={data} setData={setData}/>} {screen==="profile"&&<Profile data={data} setData={setData} clearData={clearData}/>}</main>
-    <nav className="mobile-nav">{nav.filter(n=>["home","builder","workout","progress","profile"].includes(n.id)).map(n=><button key={n.id} className={`${screen===n.id?"active":""} ${n.id==="workout"?"start-nav":""}`} onClick={()=>go(n.id as Screen)}><span>{n.icon}</span>{n.mobile||n.label}</button>)}</nav>
-  </div>
+export default function FlowFitness() {
+  const [screen, setScreen] = useState<Screen>("home");
+  const [data, setData] = useState<Saved>(cleanInitial);
+  const [loaded, setLoaded] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    const s = localStorage.getItem("flow-fitness");
+    if (s)
+      try {
+        const saved = JSON.parse(s) as Saved;
+        const wasBundledDemo =
+          saved.goal === demoInitial.goal &&
+          saved.completed === demoInitial.completed &&
+          !saved.mealPrefs;
+        if (!wasBundledDemo) {
+          setData(saved);
+          setStarted(saved.onboarded);
+        }
+      } catch {}
+    const route = history.state?.flowScreen as Screen | "welcome" | undefined;
+    if (route && route !== "welcome") {
+      setScreen(route);
+      setStarted(true);
+    } else history.replaceState({ flowScreen: s ? "home" : "welcome" }, "");
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    const back = (e: PopStateEvent) => {
+      const route = e.state?.flowScreen as Screen | "welcome" | undefined;
+      if (!route || route === "welcome") {
+        setStarted(false);
+        setScreen("home");
+      } else {
+        setStarted(true);
+        setScreen(route);
+      }
+      window.scrollTo(0, 0);
+    };
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  useEffect(() => {
+    if (loaded && started)
+      localStorage.setItem("flow-fitness", JSON.stringify(data));
+  }, [data, loaded, started]);
+  const go = (s: Screen) => {
+    history.pushState({ flowScreen: s }, "");
+    setScreen(s);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const clearData = () => {
+    localStorage.removeItem("flow-fitness");
+    setData(cleanInitial);
+    setStarted(false);
+    history.pushState({ flowScreen: "welcome" }, "");
+    setScreen("home");
+  };
+  if (!loaded) return null;
+  if (!started)
+    return (
+      <Welcome
+        start={() => {
+          setData(cleanInitial);
+          setStarted(true);
+          history.pushState({ flowScreen: "builder" }, "");
+          setScreen("builder");
+        }}
+        demo={() => {
+          setData(demoInitial);
+          setStarted(true);
+          history.pushState({ flowScreen: "home" }, "");
+          setScreen("home");
+        }}
+      />
+    );
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand" onClick={() => go("home")}>
+          <span className="brandmark">f</span>
+          <span>
+            flow <b>fitness</b>
+          </span>
+        </button>
+        <div className="nav-label">MENU</div>
+        <nav>
+          {nav.map((n) => (
+            <button
+              key={n.id}
+              className={screen === n.id ? "active" : ""}
+              onClick={() => go(n.id as Screen)}
+            >
+              <span>{n.icon}</span>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+        <div className="side-quote">
+          <span>✦</span>
+          <b>Move with your body.</b>
+          <p>Your plan adapts as you grow.</p>
+        </div>
+        <button className="profile-mini" onClick={() => go("profile")}>
+          <span className="avatar">JM</span>
+          <span>
+            <b>Jamie Morgan</b>
+            <small>View profile</small>
+          </span>
+          <span>›</span>
+        </button>
+      </aside>
+      <main>
+        {screen === "home" && <Home data={data} go={go} />}{" "}
+        {screen === "builder" && (
+          <Builder data={data} setData={setData} go={go} />
+        )}{" "}
+        {screen === "plan" && <Plan data={data} go={go} />}{" "}
+        {screen === "meals" && <Meals data={data} setData={setData} />}{" "}
+        {screen === "workout" && (
+          <Live
+            workout={data.plan[0]}
+            finish={() => {
+              setData((d) => ({
+                ...d,
+                completed: d.completed + 1,
+                minutes: d.minutes + d.plan[0].duration,
+                streak: d.streak + 1,
+              }));
+              go("home");
+            }}
+          />
+        )}{" "}
+        {screen === "progress" && <Progress data={data} setData={setData} />}{" "}
+        {screen === "profile" && (
+          <Profile data={data} setData={setData} clearData={clearData} />
+        )}
+      </main>
+      <nav className="mobile-nav">
+        {nav
+          .filter((n) =>
+            ["home", "builder", "workout", "progress", "profile"].includes(
+              n.id,
+            ),
+          )
+          .map((n) => (
+            <button
+              key={n.id}
+              className={`${screen === n.id ? "active" : ""} ${n.id === "workout" ? "start-nav" : ""}`}
+              onClick={() => go(n.id as Screen)}
+            >
+              <span>{n.icon}</span>
+              {n.mobile || n.label}
+            </button>
+          ))}
+      </nav>
+    </div>
+  );
 }
 
-function Welcome({start,demo}:{start:()=>void;demo:()=>void}){return <main className="welcome-screen"><nav><button className="brand"><span className="brandmark">f</span><span>flow <b>fitness</b></span></button><span>Fitness that adapts to you.</span></nav><section><div className="welcome-art"><div className="flow-ring"><i>✦</i><b>MOVE</b><span>NOURISH</span><small>GROW</small></div></div><div className="welcome-copy"><span className="eyebrow">WELCOME TO FLOW FITNESS</span><h1>Your body.<br/>Your goals.<br/><em>Your flow.</em></h1><p>Tell us what you want in everyday language. Flow creates movement and meal plans around your body, preferences, environment, and experience.</p><button className="primary" onClick={start}>Create my Flow <span>→</span></button><button className="demo-button" onClick={demo}>Explore a sample plan</button><small>Nothing is prefilled. You’re in control from the start.</small></div></section><footer>Movement that meets you where you are. &nbsp;·&nbsp; No account required.</footer></main>}
+function Welcome({ start, demo }: { start: () => void; demo: () => void }) {
+  return (
+    <main className="welcome-screen">
+      <nav>
+        <button className="brand">
+          <span className="brandmark">f</span>
+          <span>
+            flow <b>fitness</b>
+          </span>
+        </button>
+        <span>Fitness that adapts to you.</span>
+      </nav>
+      <section>
+        <div className="welcome-art">
+          <div className="flow-ring">
+            <i>✦</i>
+            <b>MOVE</b>
+            <span>NOURISH</span>
+            <small>GROW</small>
+          </div>
+        </div>
+        <div className="welcome-copy">
+          <span className="eyebrow">WELCOME TO FLOW FITNESS</span>
+          <h1>
+            Your body.
+            <br />
+            Your goals.
+            <br />
+            <em>Your flow.</em>
+          </h1>
+          <p>
+            Tell us what you want in everyday language. Flow creates movement
+            and meal plans around your body, preferences, environment, and
+            experience.
+          </p>
+          <button className="primary" onClick={start}>
+            Create my Flow <span>→</span>
+          </button>
+          <button className="demo-button" onClick={demo}>
+            Explore a sample plan
+          </button>
+          <small>Nothing is prefilled. You’re in control from the start.</small>
+        </div>
+      </section>
+      <footer>
+        Movement that meets you where you are. &nbsp;·&nbsp; No account
+        required.
+      </footer>
+    </main>
+  );
+}
 
-function Header({eyebrow,title,sub}:{eyebrow?:string;title:string;sub?:string}){return <header className="page-header">{eyebrow&&<span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{sub&&<p>{sub}</p>}</header>}
-function Home({data,go}:{data:Saved;go:(s:Screen)=>void}){return <div className="page home"><div className="topbar"><span className="date">THURSDAY, AUGUST 13</span><button className="bell">♢<i></i></button></div><section className="welcome"><div><p>Good morning, Jamie <span>☀</span></p><h1>Ready to find your <em>flow?</em></h1><p className="lede">Your body is unique. Your movement should be too.</p></div><div className="week-pill"><span>THIS WEEK</span><b>3 <small>of 3 flows</small></b><i><u style={{width:"100%"}}/></i></div></section>
-  <section className="today-card"><div className="today-copy"><span className="soft-label">TODAY’S FLOW</span><h2>{data.plan[0].title}</h2><p><span>◷ {data.plan[0].duration} min</span><span>◎ Beginner friendly</span><span>⌁ Pool</span></p><div className="focus"><span>MAIN FOCUS</span><div><b>R</b><p><strong>Right hip + glute</strong><small>Rebuild & strengthen</small></p></div><div><b>⌁</b><p><strong>Back</strong><small>Build & define</small></p></div></div><button className="primary" onClick={()=>go("workout")}>▶ &nbsp; Start workout <span>→</span></button></div><div className="orb"><span>FLOW 01</span><b>32</b><small>MINUTES</small><i></i></div></section>
-  <section className="stats"><div><span className="stat-icon mint">↟</span><p><small>CURRENT STREAK</small><b>{data.streak} days <i>Best: 5</i></b></p></div><div><span className="stat-icon lilac">✓</span><p><small>FLOWS COMPLETED</small><b>{data.completed} <i>This month</i></b></p></div><div><span className="stat-icon peach">♡</span><p><small>BODY HAPPINESS</small><b>{data.happiness}/10 <i>↑ 1 this week</i></b></p></div></section>
-  <div className="grid-2"><section className="panel next"><div className="section-title"><div><span>UP NEXT</span><h3>Your week in motion</h3></div><button onClick={()=>go("plan")}>View plan →</button></div>{data.plan.slice(1).map((w,i)=><button className="next-row" key={w.title} onClick={()=>go("plan")}><span className="day"><b>{i?"MON":"SAT"}</b><strong>{i?17:15}</strong></span><span><b>{w.title}</b><small>{w.focus}</small></span><span className="duration">{w.duration} min &nbsp;›</span></button>)}</section><section className="panel progress-card"><div className="section-title"><div><span>RECENT PROGRESS</span><h3>You’re building momentum</h3></div></div><div className="progress-feature"><span>↗</span><p><b>+25%</b><strong>Right hip endurance</strong><small>12 → 15 controlled reps</small></p></div><div className="balance"><span><b>Left</b><i><u style={{width:"88%"}}/></i></span><strong>Getting closer <small>6% gap</small></strong><span><b>Right</b><i><u style={{width:"82%"}}/></i></span></div></section></div>
-  <section className="home-meal"><div className="meal-orb">♧</div><div><span>NOURISH YOUR FLOW</span><h3>Meals built around foods you actually like</h3><p>Choose favorites, skip the foods you can’t stand, and keep health needs in view.</p></div><button onClick={()=>go("meals")}>{data.mealPrefs?"View meal plan":"Build my meal plan"} →</button></section><section className="checkin-banner"><div><span>♡</span><p><b>How are you feeling in your body today?</b><small>A quick check-in helps Flow adapt to you.</small></p></div><button onClick={()=>go("progress")}>Check in <span>→</span></button></section><p className="footer-quote">Fitness that adapts to <em>you.</em> &nbsp;·&nbsp; Flow Fitness</p></div>}
+function Header({
+  eyebrow,
+  title,
+  sub,
+}: {
+  eyebrow?: string;
+  title: string;
+  sub?: string;
+}) {
+  return (
+    <header className="page-header">
+      {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+      <h1>{title}</h1>
+      {sub && <p>{sub}</p>}
+    </header>
+  );
+}
+function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
+  return (
+    <div className="page home">
+      <div className="topbar">
+        <span className="date">THURSDAY, AUGUST 13</span>
+        <button className="bell">
+          ♢<i></i>
+        </button>
+      </div>
+      <section className="welcome">
+        <div>
+          <p>
+            Good morning, Jamie <span>☀</span>
+          </p>
+          <h1>
+            Ready to find your <em>flow?</em>
+          </h1>
+          <p className="lede">
+            Your body is unique. Your movement should be too.
+          </p>
+        </div>
+        <div className="week-pill">
+          <span>THIS WEEK</span>
+          <b>
+            3 <small>of 3 flows</small>
+          </b>
+          <i>
+            <u style={{ width: "100%" }} />
+          </i>
+        </div>
+      </section>
+      <section className="today-card">
+        <div className="today-copy">
+          <span className="soft-label">TODAY’S FLOW</span>
+          <h2>{data.plan[0].title}</h2>
+          <p>
+            <span>◷ {data.plan[0].duration} min</span>
+            <span>◎ Beginner friendly</span>
+            <span>⌁ Pool</span>
+          </p>
+          <div className="focus">
+            <span>MAIN FOCUS</span>
+            <div>
+              <b>R</b>
+              <p>
+                <strong>Right hip + glute</strong>
+                <small>Rebuild & strengthen</small>
+              </p>
+            </div>
+            <div>
+              <b>⌁</b>
+              <p>
+                <strong>Back</strong>
+                <small>Build & define</small>
+              </p>
+            </div>
+          </div>
+          <button className="primary" onClick={() => go("workout")}>
+            ▶ &nbsp; Start workout <span>→</span>
+          </button>
+        </div>
+        <div className="orb">
+          <span>FLOW 01</span>
+          <b>32</b>
+          <small>MINUTES</small>
+          <i></i>
+        </div>
+      </section>
+      <section className="stats">
+        <div>
+          <span className="stat-icon mint">↟</span>
+          <p>
+            <small>CURRENT STREAK</small>
+            <b>
+              {data.streak} days <i>Best: 5</i>
+            </b>
+          </p>
+        </div>
+        <div>
+          <span className="stat-icon lilac">✓</span>
+          <p>
+            <small>FLOWS COMPLETED</small>
+            <b>
+              {data.completed} <i>This month</i>
+            </b>
+          </p>
+        </div>
+        <div>
+          <span className="stat-icon peach">♡</span>
+          <p>
+            <small>BODY HAPPINESS</small>
+            <b>
+              {data.happiness}/10 <i>↑ 1 this week</i>
+            </b>
+          </p>
+        </div>
+      </section>
+      <div className="grid-2">
+        <section className="panel next">
+          <div className="section-title">
+            <div>
+              <span>UP NEXT</span>
+              <h3>Your week in motion</h3>
+            </div>
+            <button onClick={() => go("plan")}>View plan →</button>
+          </div>
+          {data.plan.slice(1).map((w, i) => (
+            <button
+              className="next-row"
+              key={w.title}
+              onClick={() => go("plan")}
+            >
+              <span className="day">
+                <b>{i ? "MON" : "SAT"}</b>
+                <strong>{i ? 17 : 15}</strong>
+              </span>
+              <span>
+                <b>{w.title}</b>
+                <small>{w.focus}</small>
+              </span>
+              <span className="duration">{w.duration} min &nbsp;›</span>
+            </button>
+          ))}
+        </section>
+        <section className="panel progress-card">
+          <div className="section-title">
+            <div>
+              <span>RECENT PROGRESS</span>
+              <h3>You’re building momentum</h3>
+            </div>
+          </div>
+          <div className="progress-feature">
+            <span>↗</span>
+            <p>
+              <b>+25%</b>
+              <strong>Right hip endurance</strong>
+              <small>12 → 15 controlled reps</small>
+            </p>
+          </div>
+          <div className="balance">
+            <span>
+              <b>Left</b>
+              <i>
+                <u style={{ width: "88%" }} />
+              </i>
+            </span>
+            <strong>
+              Getting closer <small>6% gap</small>
+            </strong>
+            <span>
+              <b>Right</b>
+              <i>
+                <u style={{ width: "82%" }} />
+              </i>
+            </span>
+          </div>
+        </section>
+      </div>
+      <section className="home-meal">
+        <div className="meal-orb">♧</div>
+        <div>
+          <span>NOURISH YOUR FLOW</span>
+          <h3>Meals built around foods you actually like</h3>
+          <p>
+            Choose favorites, skip the foods you can’t stand, and keep health
+            needs in view.
+          </p>
+        </div>
+        <button onClick={() => go("meals")}>
+          {data.mealPrefs ? "View meal plan" : "Build my meal plan"} →
+        </button>
+      </section>
+      <section className="checkin-banner">
+        <div>
+          <span>♡</span>
+          <p>
+            <b>How are you feeling in your body today?</b>
+            <small>A quick check-in helps Flow adapt to you.</small>
+          </p>
+        </div>
+        <button onClick={() => go("progress")}>
+          Check in <span>→</span>
+        </button>
+      </section>
+      <p className="footer-quote">
+        Fitness that adapts to <em>you.</em> &nbsp;·&nbsp; Flow Fitness
+      </p>
+    </div>
+  );
+}
 
-function Builder({data,setData,go}:{data:Saved;setData:(d:Saved)=>void;go:(s:Screen)=>void}){const [step,setStep]=useState(1);const [draft,setDraft]=useState(data); const next=()=>step<6?setStep(step+1):(setData({...draft,plan:demoPlan,onboarded:true}),go("plan")); return <div className="page builder"><Header eyebrow={`STEP ${step} OF 6`} title={["Tell Flow what you want","Where do you like to move?","Meet your starting point","Choose your goal style","Make it yours","Meet your Flow"][step-1]} sub="Simple answers are enough. You can change anything later."/><div className="stepper">{[1,2,3,4,5,6].map(x=><i key={x} className={x<=step?"done":""}/>)}</div><div className="form-card">+    {step===1&&<><label className="field-label">Describe what you want in your own words</label><textarea value={draft.goal} onChange={e=>setDraft({...draft,goal:e.target.value})} rows={5}/><p className="helper">Try: “I want to rebuild my right hip, strengthen my core, and feel more balanced.”</p><div className="notice">✦ <span><b>Flow understands everyday language.</b><small>We’ll turn this into clear, realistic areas and goals—no fitness vocabulary needed.</small></span></div></>}
-    {step===2&&<div className="choice-grid">{environments.map(x=><button key={x} className={draft.environments.includes(x)?"selected":""} onClick={()=>setDraft({...draft,environments:draft.environments.includes(x)?draft.environments.filter(y=>y!==x):[...draft.environments,x]})}><span>{x==="Water / pool"?"≈":x==="Home"?"⌂":"○"}</span>{x}</button>)}</div>}
-    {step===3&&<><Choice title="Current activity" options={["Sedentary","Lightly active","Moderately active","Active","Very active"]} value={draft.activity} set={activity=>setDraft({...draft,activity})}/><Choice title="Exercise experience" options={["Completely new to exercise","Beginner","Intermediate","Advanced"]} value={draft.experience} set={experience=>setDraft({...draft,experience})}/></>}
-    {step===4&&<div className="goal-style"><button className="selected"><span>♡</span><b>Body happiness</b><small>Progress without a deadline. Focus on strength, confidence, comfort and joy.</small></button><button><span>◷</span><b>Target date</b><small>Use phases, milestones and check-ins—without unrealistic promises.</small></button></div>}
-    {step===5&&<><label className="field-label">Workouts per week</label><div className="day-picker">{[2,3,4,5].map(x=><button className={draft.days===x?"selected":""} onClick={()=>setDraft({...draft,days:x})} key={x}>{x}<small>days</small></button>)}</div><Choice title="Typical session length" options={["15–20 min","25–35 min","40–50 min","60+ min"]} value="25–35 min" set={()=>{}}/></>}
-    {step===6&&<div className="meet-flow"><span className="big-check">✓</span><h2>Your 3-day Water Flow is ready</h2><p>Built to gradually rebuild your right hip, strengthen your back, and improve balance—with modest side-specific volume.</p>{demoPlan.map((w,i)=><div key={w.title}><span>{["MON","WED","FRI"][i]}</span><b>{w.title}</b><small>{w.duration} min</small></div>)}</div>}
-    <div className="form-actions"><button disabled={step===1} className="secondary" onClick={()=>setStep(step-1)}>← Back</button><button className="primary" onClick={next}>{step===6?"See my plan":"Continue"} →</button></div></div></div>}
-function Choice({title,options,value,set}:{title:string;options:string[];value:string;set:(x:string)=>void}){return <div className="choice"><label className="field-label">{title}</label>{options.map(x=><button key={x} className={value===x?"selected":""} onClick={()=>set(x)}><i/>{x}</button>)}</div>}
+function Builder({
+  data,
+  setData,
+  go,
+}: {
+  data: Saved;
+  setData: (d: Saved) => void;
+  go: (s: Screen) => void;
+}) {
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState(data);
+  const next = () =>
+    step < 6
+      ? setStep(step + 1)
+      : (setData({ ...draft, plan: demoPlan, onboarded: true }), go("plan"));
+  return (
+    <div className="page builder">
+      <Header
+        eyebrow={`STEP ${step} OF 6`}
+        title={
+          [
+            "Tell Flow what you want",
+            "Where do you like to move?",
+            "Meet your starting point",
+            "Choose your goal style",
+            "Make it yours",
+            "Meet your Flow",
+          ][step - 1]
+        }
+        sub="Simple answers are enough. You can change anything later."
+      />
+      <div className="stepper">
+        {[1, 2, 3, 4, 5, 6].map((x) => (
+          <i key={x} className={x <= step ? "done" : ""} />
+        ))}
+      </div>
+      <div className="form-card">
+        +{" "}
+        {step === 1 && (
+          <>
+            <label className="field-label">
+              Describe what you want in your own words
+            </label>
+            <textarea
+              value={draft.goal}
+              onChange={(e) => setDraft({ ...draft, goal: e.target.value })}
+              rows={5}
+            />
+            <p className="helper">
+              Try: “I want to rebuild my right hip, strengthen my core, and feel
+              more balanced.”
+            </p>
+            <div className="notice">
+              ✦{" "}
+              <span>
+                <b>Flow understands everyday language.</b>
+                <small>
+                  We’ll turn this into clear, realistic areas and goals—no
+                  fitness vocabulary needed.
+                </small>
+              </span>
+            </div>
+          </>
+        )}
+        {step === 2 && (
+          <div className="choice-grid">
+            {environments.map((x) => (
+              <button
+                key={x}
+                className={draft.environments.includes(x) ? "selected" : ""}
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    environments: draft.environments.includes(x)
+                      ? draft.environments.filter((y) => y !== x)
+                      : [...draft.environments, x],
+                  })
+                }
+              >
+                <span>
+                  {x === "Water / pool" ? "≈" : x === "Home" ? "⌂" : "○"}
+                </span>
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+        {step === 3 && (
+          <>
+            <Choice
+              title="Current activity"
+              options={[
+                "Sedentary",
+                "Lightly active",
+                "Moderately active",
+                "Active",
+                "Very active",
+              ]}
+              value={draft.activity}
+              set={(activity) => setDraft({ ...draft, activity })}
+            />
+            <Choice
+              title="Exercise experience"
+              options={[
+                "Completely new to exercise",
+                "Beginner",
+                "Intermediate",
+                "Advanced",
+              ]}
+              value={draft.experience}
+              set={(experience) => setDraft({ ...draft, experience })}
+            />
+          </>
+        )}
+        {step === 4 && (
+          <div className="goal-style">
+            <button className="selected">
+              <span>♡</span>
+              <b>Body happiness</b>
+              <small>
+                Progress without a deadline. Focus on strength, confidence,
+                comfort and joy.
+              </small>
+            </button>
+            <button>
+              <span>◷</span>
+              <b>Target date</b>
+              <small>
+                Use phases, milestones and check-ins—without unrealistic
+                promises.
+              </small>
+            </button>
+          </div>
+        )}
+        {step === 5 && (
+          <>
+            <label className="field-label">Workouts per week</label>
+            <div className="day-picker">
+              {[2, 3, 4, 5].map((x) => (
+                <button
+                  className={draft.days === x ? "selected" : ""}
+                  onClick={() => setDraft({ ...draft, days: x })}
+                  key={x}
+                >
+                  {x}
+                  <small>days</small>
+                </button>
+              ))}
+            </div>
+            <Choice
+              title="Typical session length"
+              options={["15–20 min", "25–35 min", "40–50 min", "60+ min"]}
+              value="25–35 min"
+              set={() => {}}
+            />
+          </>
+        )}
+        {step === 6 && (
+          <div className="meet-flow">
+            <span className="big-check">✓</span>
+            <h2>Your 3-day Water Flow is ready</h2>
+            <p>
+              Built to gradually rebuild your right hip, strengthen your back,
+              and improve balance—with modest side-specific volume.
+            </p>
+            {demoPlan.map((w, i) => (
+              <div key={w.title}>
+                <span>{["MON", "WED", "FRI"][i]}</span>
+                <b>{w.title}</b>
+                <small>{w.duration} min</small>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="form-actions">
+          <button
+            disabled={step === 1}
+            className="secondary"
+            onClick={() => setStep(step - 1)}
+          >
+            ← Back
+          </button>
+          <button className="primary" onClick={next}>
+            {step === 6 ? "See my plan" : "Continue"} →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+function Choice({
+  title,
+  options,
+  value,
+  set,
+}: {
+  title: string;
+  options: string[];
+  value: string;
+  set: (x: string) => void;
+}) {
+  return (
+    <div className="choice">
+      <label className="field-label">{title}</label>
+      {options.map((x) => (
+        <button
+          key={x}
+          className={value === x ? "selected" : ""}
+          onClick={() => set(x)}
+        >
+          <i />
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-function Plan({data,go}:{data:Saved;go:(s:Screen)=>void}){const [open,setOpen]=useState(0);return <div className="page"><Header eyebrow="YOUR PERSONAL FLOW" title="A plan made for your body" sub={`${data.days} days per week · ${data.environments.join(" + ")} · ${data.experience}`}/><div className="plan-summary"><div><span>THIS PHASE</span><b>Foundation & connection</b><small>Weeks 1–2 · Build control before intensity</small></div><div><span>ASYMMETRY MODE</span><b>Right side +1 set</b><small>Modest volume that normalizes as balance improves</small></div><button onClick={()=>go("builder")}>Edit preferences</button></div><div className="program"><div className="week-head"><h2>Your training week</h2><span>Week 1 of 4</span></div>{data.plan.map((w,i)=><article className={`workout-card ${open===i?"open":""}`} key={w.title}><button className="workout-head" onClick={()=>setOpen(open===i?-1:i)}><span className="workout-num">0{i+1}</span><span><small>{["MONDAY","WEDNESDAY","FRIDAY"][i]}</small><b>{w.title}</b><em>{w.focus}</em></span><span>{w.duration} min　⌄</span></button>{open===i&&<div className="exercise-list">{w.exercises.map((e,j)=><div key={j}><span className="ex-num">{j+1}</span><p><b>{e.name}</b><small>{e.target} · {e.equipment}</small><em>{e.why}</em></p><strong>{e.sets} × {e.reps?`${e.reps} reps`:`${e.seconds}s`}</strong></div>)}<button className="primary" onClick={()=>go("workout")}>▶ Start this workout</button></div>}</article>)}</div><div className="language-note"><b>A note on waist definition</b><p>Flow supports your visual goal through overall movement, core strength, posture, and proportion-building. Bodies don’t choose where fat changes first, so we focus on what you can meaningfully train.</p></div></div>}
+function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
+  const [open, setOpen] = useState(0);
+  return (
+    <div className="page">
+      <Header
+        eyebrow="YOUR PERSONAL FLOW"
+        title="A plan made for your body"
+        sub={`${data.days} days per week · ${data.environments.join(" + ")} · ${data.experience}`}
+      />
+      <div className="plan-summary">
+        <div>
+          <span>THIS PHASE</span>
+          <b>Foundation & connection</b>
+          <small>Weeks 1–2 · Build control before intensity</small>
+        </div>
+        <div>
+          <span>ASYMMETRY MODE</span>
+          <b>Right side +1 set</b>
+          <small>Modest volume that normalizes as balance improves</small>
+        </div>
+        <button onClick={() => go("builder")}>Edit preferences</button>
+      </div>
+      <div className="program">
+        <div className="week-head">
+          <h2>Your training week</h2>
+          <span>Week 1 of 4</span>
+        </div>
+        {data.plan.map((w, i) => (
+          <article
+            className={`workout-card ${open === i ? "open" : ""}`}
+            key={w.title}
+          >
+            <button
+              className="workout-head"
+              onClick={() => setOpen(open === i ? -1 : i)}
+            >
+              <span className="workout-num">0{i + 1}</span>
+              <span>
+                <small>{["MONDAY", "WEDNESDAY", "FRIDAY"][i]}</small>
+                <b>{w.title}</b>
+                <em>{w.focus}</em>
+              </span>
+              <span>{w.duration} min　⌄</span>
+            </button>
+            {open === i && (
+              <div className="exercise-list">
+                {w.exercises.map((e, j) => (
+                  <div key={j}>
+                    <span className="ex-num">{j + 1}</span>
+                    <p>
+                      <b>{e.name}</b>
+                      <small>
+                        {e.target} · {e.equipment}
+                      </small>
+                      <em>{e.why}</em>
+                    </p>
+                    <strong>
+                      {e.sets} × {e.reps ? `${e.reps} reps` : `${e.seconds}s`}
+                    </strong>
+                  </div>
+                ))}
+                <button className="primary" onClick={() => go("workout")}>
+                  ▶ Start this workout
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+      <div className="language-note">
+        <b>A note on waist definition</b>
+        <p>
+          Flow supports your visual goal through overall movement, core
+          strength, posture, and proportion-building. Bodies don’t choose where
+          fat changes first, so we focus on what you can meaningfully train.
+        </p>
+      </div>
+    </div>
+  );
+}
 
-function Live({workout,finish}:{workout:Workout;finish:()=>void}){const [ei,setEi]=useState(0),[setNo,setSetNo]=useState(1),[running,setRunning]=useState(false),[resting,setResting]=useState(false),[voice,setVoice]=useState(true);const ex=workout.exercises[ei];const base=resting?ex.rest:(ex.seconds||0);const [time,setTime]=useState(base);useEffect(()=>setTime(resting?ex.rest:(ex.seconds||0)),[ei,resting,ex]);useEffect(()=>{if(!running||!time)return;const id=setInterval(()=>setTime(t=>Math.max(0,t-1)),1000);return()=>clearInterval(id)},[running,time]);useEffect(()=>{if(running&&time===0&&resting)advance()},[time]);const say=(x:string)=>{if(voice&&"speechSynthesis" in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x))}};const advance=()=>{setResting(false);setRunning(false);if(setNo<ex.sets){setSetNo(setNo+1);say(`Set ${setNo+1} of ${ex.sets}. ${ex.reps||ex.seconds} ${ex.reps?"repetitions":"seconds"}.`)}else if(ei<workout.exercises.length-1){setEi(ei+1);setSetNo(1);say(`Next exercise: ${workout.exercises[ei+1].name}`)}else finish()};const done=()=>{if(ex.rest){setResting(true);setRunning(true);say(`Rest for ${ex.rest} seconds.`)}else advance()};return <div className="live"><header><button onClick={finish}>×</button><div><span>FLOW IN PROGRESS</span><b>{workout.title}</b></div><button className={voice?"voice-on":""} onClick={()=>setVoice(!voice)}>◖)) <span>{voice?"ON":"OFF"}</span></button></header><div className="live-progress"><i><u style={{width:`${((ei+(setNo/ex.sets))/workout.exercises.length)*100}%`}}/></i><span>{Math.round(((ei+(setNo/ex.sets))/workout.exercises.length)*100)}%</span></div><div className="live-body"><section className="demo"><span>DEMONSTRATION</span><div className="figure"><i></i><i></i><i></i><i></i><i></i></div><small>Keep movement slow and controlled</small></section><section className="current"><span>{resting?"REST":"CURRENT EXERCISE"}</span><h1>{resting?`Rest — ${format(time)}`:ex.name}</h1><p className="target">◎ {ex.target}</p>{!resting&&<><div className="set-rep"><div><small>SET</small><b>{setNo} <i>of {ex.sets}</i></b></div><div><small>{ex.reps?"REPS":"TIME"}</small><b>{ex.reps||format(time)}</b></div></div><div className="cue"><span>✦</span><p><b>FLOW CUE</b>{ex.cue}</p><button onClick={()=>say(`${ex.name}. ${ex.cue}`)}>◖))</button></div></>}{resting&&<div className="rest-next"><small>NEXT</small><b>{setNo<ex.sets?`${ex.name} · Set ${setNo+1}`:workout.exercises[ei+1]?.name||"Cool-down"}</b></div>}<div className="live-actions">{ex.seconds&&!resting&&<button className="circle" onClick={()=>setRunning(!running)}>{running?"Ⅱ":"▶"}</button>}<button className="finish-set" onClick={resting?advance:done}>{resting?"Skip rest":"Finish set"} →</button></div><div className="minor-actions"><button onClick={()=>{setEi(Math.max(0,ei-1));setSetNo(1)}}>← Previous</button>{base>0&&<button onClick={()=>setTime(t=>Math.max(0,t-15))}>−15 sec</button>}{base>0&&<button onClick={()=>setTime(t=>t+15)}>+15 sec</button>}<button onClick={advance}>Skip →</button></div></section><aside className="up-next"><span>UP NEXT</span><b>{setNo<ex.sets?ex.name:workout.exercises[ei+1]?.name||"Cool-down"}</b><small>{setNo<ex.sets?`Set ${setNo+1} of ${ex.sets}`:"Next movement"}</small><hr/><span>WHY IT’S HERE</span><p>{ex.why}</p><span>EASIER OPTION</span><p>{ex.modification}</p></aside></div></div>}
-const format=(s:number)=>`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
+  const [ei, setEi] = useState(0),
+    [setNo, setSetNo] = useState(1),
+    [running, setRunning] = useState(false),
+    [resting, setResting] = useState(false),
+    [voice, setVoice] = useState(true);
+  const ex = workout.exercises[ei];
+  const base = resting ? ex.rest : ex.seconds || 0;
+  const [time, setTime] = useState(base);
+  useEffect(
+    () => setTime(resting ? ex.rest : ex.seconds || 0),
+    [ei, resting, ex],
+  );
+  useEffect(() => {
+    if (!running || !time) return;
+    const id = setInterval(() => setTime((t) => Math.max(0, t - 1)), 1000);
+    return () => clearInterval(id);
+  }, [running, time]);
+  useEffect(() => {
+    if (running && time === 0 && resting) advance();
+  }, [time]);
+  const say = (x: string) => {
+    if (voice && "speechSynthesis" in window) {
+      speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(x));
+    }
+  };
+  useEffect(() => {
+    const phase = ei === 0 ? "Warm up" : "Exercise";
+    say(
+      `${phase}: ${ex.name}. ${ex.cue}. Set ${setNo} of ${ex.sets}. ${ex.reps ? `${ex.reps} repetitions` : `${ex.seconds} seconds`}.`,
+    );
+  }, [ei]);
+  useEffect(() => {
+    if (running && time === 10) say("10 seconds remaining.");
+    if (running && resting && time === 5)
+      say(
+        `${setNo < ex.sets ? ex.name : workout.exercises[ei + 1]?.name || "Cool down"} starting in five seconds.`,
+      );
+  }, [time]);
+  const advance = () => {
+    setResting(false);
+    setRunning(false);
+    if (setNo < ex.sets) {
+      setSetNo(setNo + 1);
+      say(
+        `Set ${setNo + 1} of ${ex.sets}. ${ex.reps || ex.seconds} ${ex.reps ? "repetitions" : "seconds"}.`,
+      );
+    } else if (ei < workout.exercises.length - 1) {
+      setEi(ei + 1);
+      setSetNo(1);
+      const next = workout.exercises[ei + 1];
+      say(
+        `Next exercise: ${next.name}. ${next.cue}. ${next.reps ? `${next.reps} repetitions` : `${next.seconds} seconds`}.`,
+      );
+    } else finish();
+  };
+  const done = () => {
+    if (ex.rest) {
+      setResting(true);
+      setRunning(true);
+      say(`Rest for ${ex.rest} seconds.`);
+    } else advance();
+  };
+  return (
+    <div className="live">
+      <header>
+        <button onClick={finish}>×</button>
+        <div>
+          <span>FLOW IN PROGRESS</span>
+          <b>{workout.title}</b>
+        </div>
+        <button
+          className={voice ? "voice-on" : ""}
+          onClick={() => setVoice(!voice)}
+        >
+          ◖)) <span>{voice ? "ON" : "OFF"}</span>
+        </button>
+      </header>
+      <div className="live-progress">
+        <i>
+          <u
+            style={{
+              width: `${((ei + setNo / ex.sets) / workout.exercises.length) * 100}%`,
+            }}
+          />
+        </i>
+        <span>
+          {Math.round(
+            ((ei + setNo / ex.sets) / workout.exercises.length) * 100,
+          )}
+          %
+        </span>
+      </div>
+      <div className="live-body">
+        <section className="demo">
+          <span>
+            {ei === 0 ? "WARM-UP DEMONSTRATION" : "EXERCISE DEMONSTRATION"}
+          </span>
+          <h3>{ex.name}</h3>
+          <MovePicture name={ex.name} />
+          <div className="demo-steps">
+            <b>1 · Start</b>
+            <p>
+              {ex.side ? `Set up on the ${ex.side.toLowerCase()} side. ` : ""}
+              {ex.equipment === "None"
+                ? "Stand or sit tall with a comfortable base."
+                : `Set up securely with ${ex.equipment.toLowerCase()}.`}
+            </p>
+            <b>2 · Move</b>
+            <p>{ex.cue}</p>
+            <b>3 · Breathe</b>
+            <p>Exhale through the effort; inhale as you return with control.</p>
+          </div>
+          <button
+            onClick={() =>
+              say(
+                `${ei === 0 ? "Warm up" : "Exercise"}: ${ex.name}. ${ex.cue}. ${ex.reps ? `${ex.reps} repetitions` : `${ex.seconds} seconds`}.`,
+              )
+            }
+          >
+            🔊 Repeat full instructions
+          </button>
+        </section>
+        <section className="current">
+          <span>{resting ? "REST" : "CURRENT EXERCISE"}</span>
+          <h1>{resting ? `Rest — ${format(time)}` : ex.name}</h1>
+          <p className="target">◎ {ex.target}</p>
+          {!resting && (
+            <>
+              <div className="set-rep">
+                <div>
+                  <small>SET</small>
+                  <b>
+                    {setNo} <i>of {ex.sets}</i>
+                  </b>
+                </div>
+                <div>
+                  <small>{ex.reps ? "REPS" : "TIME"}</small>
+                  <b>{ex.reps || format(time)}</b>
+                </div>
+              </div>
+              <div className="cue">
+                <span>✦</span>
+                <p>
+                  <b>FLOW CUE</b>
+                  {ex.cue}
+                </p>
+                <button onClick={() => say(`${ex.name}. ${ex.cue}`)}>
+                  ◖))
+                </button>
+              </div>
+            </>
+          )}
+          {resting && (
+            <div className="rest-next">
+              <small>NEXT</small>
+              <b>
+                {setNo < ex.sets
+                  ? `${ex.name} · Set ${setNo + 1}`
+                  : workout.exercises[ei + 1]?.name || "Cool-down"}
+              </b>
+            </div>
+          )}
+          <div className="live-actions">
+            {ex.seconds && !resting && (
+              <button className="circle" onClick={() => setRunning(!running)}>
+                {running ? "Ⅱ" : "▶"}
+              </button>
+            )}
+            <button className="finish-set" onClick={resting ? advance : done}>
+              {resting ? "Skip rest" : "Finish set"} →
+            </button>
+          </div>
+          <div className="minor-actions">
+            <button
+              onClick={() => {
+                setEi(Math.max(0, ei - 1));
+                setSetNo(1);
+              }}
+            >
+              ← Previous
+            </button>
+            {base > 0 && (
+              <button onClick={() => setTime((t) => Math.max(0, t - 15))}>
+                −15 sec
+              </button>
+            )}
+            {base > 0 && (
+              <button onClick={() => setTime((t) => t + 15)}>+15 sec</button>
+            )}
+            <button onClick={advance}>Skip →</button>
+          </div>
+        </section>
+        <aside className="up-next">
+          <span>UP NEXT</span>
+          <b>
+            {setNo < ex.sets
+              ? ex.name
+              : workout.exercises[ei + 1]?.name || "Cool-down"}
+          </b>
+          <small>
+            {setNo < ex.sets
+              ? `Set ${setNo + 1} of ${ex.sets}`
+              : "Next movement"}
+          </small>
+          <hr />
+          <span>WHY IT’S HERE</span>
+          <p>{ex.why}</p>
+          <span>EASIER OPTION</span>
+          <p>{ex.modification}</p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+function MovePicture({ name }: { name: string }) {
+  const kind = /walk|march/i.test(name)
+    ? "walk"
+    : /row|pull|fly/i.test(name)
+      ? "pull"
+      : /kick|abduction/i.test(name)
+        ? "kick"
+        : /squat|step/i.test(name)
+          ? "squat"
+          : /brace|vacuum/i.test(name)
+            ? "brace"
+            : "move";
+  return (
+    <div className={`move-picture ${kind}`}>
+      <div>
+        <span>START</span>
+        <div className="pose">
+          <i />
+          <b />
+          <em />
+          <u />
+        </div>
+      </div>
+      <strong>→</strong>
+      <div>
+        <span>MOVE</span>
+        <div className="pose end">
+          <i />
+          <b />
+          <em />
+          <u />
+        </div>
+      </div>
+    </div>
+  );
+}
+const format = (s: number) =>
+  `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
-function Progress({data,setData}:{data:Saved;setData:(d:Saved)=>void}){const [score,setScore]=useState(data.happiness),[energy,setEnergy]=useState(7);const save=()=>setData({...data,happiness:score,checkins:[...data.checkins,{date:"Today",score,energy}]});return <div className="page"><Header eyebrow="YOUR PROGRESS" title="Notice every kind of stronger" sub="No scales required. Track what matters to you."/><section className="metric-grid"><div><span>✓</span><small>WORKOUTS</small><b>{data.completed}</b><em>+3 this week</em></div><div><span>◷</span><small>TOTAL MINUTES</small><b>{data.minutes}</b><em>Keep flowing</em></div><div><span>↗</span><small>REP IMPROVEMENT</small><b>+25%</b><em>Right hip</em></div><div><span>♡</span><small>BODY HAPPINESS</small><b>{data.happiness}/10</b><em>Trending up</em></div></section><div className="grid-2 progress-grid"><section className="panel chart"><h3>Body happiness</h3><p>Your feelings over the last four check-ins</p><div className="bars">{data.checkins.slice(-5).map((x,i)=><div key={i}><i style={{height:`${x.score*10}%`}}/><b>{x.score}</b><small>{x.date}</small></div>)}</div></section><section className="panel checkin"><span>QUICK CHECK-IN</span><h3>How are you feeling today?</h3><label>Body happiness <b>{score}/10</b></label><input type="range" min="1" max="10" value={score} onChange={e=>setScore(+e.target.value)}/><label>Energy <b>{energy}/10</b></label><input type="range" min="1" max="10" value={energy} onChange={e=>setEnergy(+e.target.value)}/><button className="primary" onClick={save}>Save check-in</button></section></div><section className="panel balance-detail"><div><h3>Left / right balance</h3><p>Flow will normalize your plan as the gap closes.</p></div><div><span>LEFT HIP <i><u style={{width:"94%"}}/></i><b>18 reps</b></span><span>RIGHT HIP <i><u style={{width:"88%"}}/></i><b>17 reps</b></span></div></section></div>}
-const foodGroups=[
-  {name:"Proteins",icon:"◉",foods:["Chicken","Turkey","Ground beef","Steak","Pork","Ham","Bacon","Eggs","Salmon","Tuna","Shrimp","White fish","Tofu","Tempeh","Beans","Lentils","Chickpeas","Greek yogurt"]},
-  {name:"Vegetables",icon:"♧",foods:["Broccoli","Carrots","Spinach","Peppers","Green beans","Cucumber","Tomatoes","Sweet potato","Corn","Peas","Mushrooms","Zucchini","Cauliflower","Asparagus","Onions","Avocado","Lettuce","Cabbage"]},
-  {name:"Fruit",icon:"●",foods:["Strawberries","Blueberries","Raspberries","Banana","Apple","Orange","Grapes","Mango","Pineapple","Peaches","Pears","Watermelon","Kiwi","Cherries","Lemon","Dried fruit"]},
-  {name:"Grains & starches",icon:"⌁",foods:["White rice","Brown rice","Pasta","Oats","White potatoes","Sweet potatoes","White bread","Whole-grain bread","Quinoa","Tortillas","Cereal","Bagels","Couscous","Noodles","Crackers","Granola"]},
-  {name:"Dairy & alternatives",icon:"◇",foods:["Milk","Cheddar","Mozzarella","Cream cheese","Cottage cheese","Greek yogurt","Regular yogurt","Butter","Sour cream","Almond milk","Oat milk","Soy milk","Dairy-free cheese"]},
-  {name:"Flavors & sauces",icon:"✦",foods:["Garlic","Ranch","Barbecue","Teriyaki","Hot sauce","Salsa","Pesto","Marinara","Soy sauce","Honey mustard","Buffalo","Curry","Lemon herb","Cheesy","Sweet & savory","Plain & simple"]},
-  {name:"Cuisines",icon:"◎",foods:["American","Italian","Mexican","Chinese-inspired","Japanese-inspired","Thai-inspired","Indian-inspired","Mediterranean","Middle Eastern","Southern","Caribbean","Breakfast foods","Sandwiches","Soups","Salads","Bowls"]},
-  {name:"Textures",icon:"≈",foods:["Crispy","Crunchy","Creamy","Smooth","Chewy","Soft","Roasted","Grilled","Raw vegetables","Mixed textures","Foods kept separate","Saucy foods","Cold meals","Hot meals"]},
-  {name:"Snacks & treats",icon:"♡",foods:["Popcorn","Pretzels","Chips","Nuts","Trail mix","Protein bars","Fruit snacks","Chocolate","Cookies","Ice cream","Pudding","Hummus","Cheese & crackers","Smoothies"]}
+function Progress({
+  data,
+  setData,
+}: {
+  data: Saved;
+  setData: (d: Saved) => void;
+}) {
+  const [score, setScore] = useState(data.happiness),
+    [energy, setEnergy] = useState(7);
+  const save = () =>
+    setData({
+      ...data,
+      happiness: score,
+      checkins: [...data.checkins, { date: "Today", score, energy }],
+    });
+  return (
+    <div className="page">
+      <Header
+        eyebrow="YOUR PROGRESS"
+        title="Notice every kind of stronger"
+        sub="No scales required. Track what matters to you."
+      />
+      <section className="metric-grid">
+        <div>
+          <span>✓</span>
+          <small>WORKOUTS</small>
+          <b>{data.completed}</b>
+          <em>+3 this week</em>
+        </div>
+        <div>
+          <span>◷</span>
+          <small>TOTAL MINUTES</small>
+          <b>{data.minutes}</b>
+          <em>Keep flowing</em>
+        </div>
+        <div>
+          <span>↗</span>
+          <small>REP IMPROVEMENT</small>
+          <b>+25%</b>
+          <em>Right hip</em>
+        </div>
+        <div>
+          <span>♡</span>
+          <small>BODY HAPPINESS</small>
+          <b>{data.happiness}/10</b>
+          <em>Trending up</em>
+        </div>
+      </section>
+      <div className="grid-2 progress-grid">
+        <section className="panel chart">
+          <h3>Body happiness</h3>
+          <p>Your feelings over the last four check-ins</p>
+          <div className="bars">
+            {data.checkins.slice(-5).map((x, i) => (
+              <div key={i}>
+                <i style={{ height: `${x.score * 10}%` }} />
+                <b>{x.score}</b>
+                <small>{x.date}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="panel checkin">
+          <span>QUICK CHECK-IN</span>
+          <h3>How are you feeling today?</h3>
+          <label>
+            Body happiness <b>{score}/10</b>
+          </label>
+          <input
+            type="range"
+            min="1"
+            max="10"
+            value={score}
+            onChange={(e) => setScore(+e.target.value)}
+          />
+          <label>
+            Energy <b>{energy}/10</b>
+          </label>
+          <input
+            type="range"
+            min="1"
+            max="10"
+            value={energy}
+            onChange={(e) => setEnergy(+e.target.value)}
+          />
+          <button className="primary" onClick={save}>
+            Save check-in
+          </button>
+        </section>
+      </div>
+      <section className="panel balance-detail">
+        <div>
+          <h3>Left / right balance</h3>
+          <p>Flow will normalize your plan as the gap closes.</p>
+        </div>
+        <div>
+          <span>
+            LEFT HIP{" "}
+            <i>
+              <u style={{ width: "94%" }} />
+            </i>
+            <b>18 reps</b>
+          </span>
+          <span>
+            RIGHT HIP{" "}
+            <i>
+              <u style={{ width: "88%" }} />
+            </i>
+            <b>17 reps</b>
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+}
+const foodGroups = [
+  {
+    name: "Proteins",
+    icon: "◉",
+    foods: [
+      "Chicken",
+      "Turkey",
+      "Ground beef",
+      "Steak",
+      "Pork",
+      "Ham",
+      "Bacon",
+      "Eggs",
+      "Salmon",
+      "Tuna",
+      "Shrimp",
+      "White fish",
+      "Tofu",
+      "Tempeh",
+      "Beans",
+      "Lentils",
+      "Chickpeas",
+      "Greek yogurt",
+    ],
+  },
+  {
+    name: "Vegetables",
+    icon: "♧",
+    foods: [
+      "Broccoli",
+      "Carrots",
+      "Spinach",
+      "Peppers",
+      "Green beans",
+      "Cucumber",
+      "Tomatoes",
+      "Sweet potato",
+      "Corn",
+      "Peas",
+      "Mushrooms",
+      "Zucchini",
+      "Cauliflower",
+      "Asparagus",
+      "Onions",
+      "Avocado",
+      "Lettuce",
+      "Cabbage",
+    ],
+  },
+  {
+    name: "Fruit",
+    icon: "●",
+    foods: [
+      "Strawberries",
+      "Blueberries",
+      "Raspberries",
+      "Banana",
+      "Apple",
+      "Orange",
+      "Grapes",
+      "Mango",
+      "Pineapple",
+      "Peaches",
+      "Pears",
+      "Watermelon",
+      "Kiwi",
+      "Cherries",
+      "Lemon",
+      "Dried fruit",
+    ],
+  },
+  {
+    name: "Grains & starches",
+    icon: "⌁",
+    foods: [
+      "White rice",
+      "Brown rice",
+      "Pasta",
+      "Oats",
+      "White potatoes",
+      "Sweet potatoes",
+      "White bread",
+      "Whole-grain bread",
+      "Quinoa",
+      "Tortillas",
+      "Cereal",
+      "Bagels",
+      "Couscous",
+      "Noodles",
+      "Crackers",
+      "Granola",
+    ],
+  },
+  {
+    name: "Dairy & alternatives",
+    icon: "◇",
+    foods: [
+      "Milk",
+      "Cheddar",
+      "Mozzarella",
+      "Cream cheese",
+      "Cottage cheese",
+      "Greek yogurt",
+      "Regular yogurt",
+      "Butter",
+      "Sour cream",
+      "Almond milk",
+      "Oat milk",
+      "Soy milk",
+      "Dairy-free cheese",
+    ],
+  },
+  {
+    name: "Flavors & sauces",
+    icon: "✦",
+    foods: [
+      "Garlic",
+      "Ranch",
+      "Barbecue",
+      "Teriyaki",
+      "Hot sauce",
+      "Salsa",
+      "Pesto",
+      "Marinara",
+      "Soy sauce",
+      "Honey mustard",
+      "Buffalo",
+      "Curry",
+      "Lemon herb",
+      "Cheesy",
+      "Sweet & savory",
+      "Plain & simple",
+    ],
+  },
+  {
+    name: "Cuisines",
+    icon: "◎",
+    foods: [
+      "American",
+      "Italian",
+      "Mexican",
+      "Chinese-inspired",
+      "Japanese-inspired",
+      "Thai-inspired",
+      "Indian-inspired",
+      "Mediterranean",
+      "Middle Eastern",
+      "Southern",
+      "Caribbean",
+      "Breakfast foods",
+      "Sandwiches",
+      "Soups",
+      "Salads",
+      "Bowls",
+    ],
+  },
+  {
+    name: "Textures",
+    icon: "≈",
+    foods: [
+      "Crispy",
+      "Crunchy",
+      "Creamy",
+      "Smooth",
+      "Chewy",
+      "Soft",
+      "Roasted",
+      "Grilled",
+      "Raw vegetables",
+      "Mixed textures",
+      "Foods kept separate",
+      "Saucy foods",
+      "Cold meals",
+      "Hot meals",
+    ],
+  },
+  {
+    name: "Snacks & treats",
+    icon: "♡",
+    foods: [
+      "Popcorn",
+      "Pretzels",
+      "Chips",
+      "Nuts",
+      "Trail mix",
+      "Protein bars",
+      "Fruit snacks",
+      "Chocolate",
+      "Cookies",
+      "Ice cream",
+      "Pudding",
+      "Hummus",
+      "Cheese & crackers",
+      "Smoothies",
+    ],
+  },
 ];
-const defaultMeals:MealPrefs={likes:[],dislikes:[],extrasLiked:"",extrasDisliked:"",health:"",allergies:"",style:"Balanced & flexible",mealsPerDay:3};
-function Meals({data,setData}:{data:Saved;setData:(d:Saved)=>void}){const [prefs,setPrefs]=useState<MealPrefs>(data.mealPrefs||defaultMeals);const [mode,setMode]=useState<"setup"|"plan">(data.mealPrefs?"plan":"setup");const [category,setCategory]=useState(0);const toggle=(food:string,kind:"likes"|"dislikes")=>setPrefs(p=>{const other=kind==="likes"?"dislikes":"likes";return {...p,[kind]:p[kind].includes(food)?p[kind].filter(x=>x!==food):[...p[kind],food],[other]:p[other].filter(x=>x!==food)}});const save=()=>{setData({...data,mealPrefs:prefs});setMode("plan");window.scrollTo({top:0,behavior:"smooth"})};const protein=prefs.likes.find(x=>foodGroups[0].foods.includes(x))||"chicken";const fruit=prefs.likes.find(x=>foodGroups[2].foods.includes(x))||"berries";const veg=prefs.likes.find(x=>foodGroups[1].foods.includes(x))||"carrots";const starch=prefs.likes.find(x=>foodGroups[3].foods.includes(x))||"rice";const days=[[`Creamy ${fruit} overnight oats`,`${protein} & ${starch} power bowl`,`Sheet-pan ${protein} with ${veg}`,"Greek yogurt + fruit"],[`${protein} breakfast wrap`,`${protein} crunch salad`,`Cozy ${protein} and ${starch} skillet`,`${fruit} smoothie`],[`${fruit} oat pancakes`,`${protein} & cucumber rice bowl`,`Simple ${protein}, potato & ${veg} plate`,"Apple + yogurt"]];return <div className="page meals-page"><Header eyebrow="NOURISH YOUR FLOW" title={mode==="setup"?"Food that feels like you":"Your flexible meal flow"} sub={mode==="setup"?"Tell us what you actually enjoy. Picky eaters are welcome here.":"Simple meals built around your tastes, routine, and the information you shared."}/>{mode==="setup"?<><div className="meal-steps"><span className="active">1 · Food preferences</span><span>2 · Health & needs</span><span>3 · Your meal flow</span></div><section className="food-picker"><div className="food-tabs">{foodGroups.map((g,i)=><button key={g.name} className={category===i?"active":""} onClick={()=>setCategory(i)}><span>{g.icon}</span>{g.name}</button>)}</div><div className="food-content"><div className="food-heading"><div><span>CHOOSE WHAT WORKS</span><h2>{foodGroups[category].name}</h2><p>Tap once to like, twice to dislike. Leave it blank if you’re neutral.</p></div><div className="preference-key"><i className="like-dot"/>Like <i className="dislike-dot"/>Dislike</div></div><div className="food-grid">{foodGroups[category].foods.map(food=><button key={food} className={prefs.likes.includes(food)?"liked":prefs.dislikes.includes(food)?"disliked":""} onClick={()=>toggle(food,prefs.likes.includes(food)?"dislikes":"likes")}><span>{prefs.likes.includes(food)?"♡":prefs.dislikes.includes(food)?"×":"+"}</span>{food}<small>{prefs.likes.includes(food)?"Like":prefs.dislikes.includes(food)?"No thanks":"Neutral"}</small></button>)}</div><div className="extras-grid"><label><b>Anything else you love?</b><small>Add brands, exact dishes, textures—anything helpful.</small><textarea rows={3} placeholder="Example: plain bagels, crispy chicken, smooth yogurt…" value={prefs.extrasLiked} onChange={e=>setPrefs({...prefs,extrasLiked:e.target.value})}/></label><label><b>Anything else you won’t eat?</b><small>No explanation needed. Flow will work around it.</small><textarea rows={3} placeholder="Example: mixed textures, onions, spicy foods…" value={prefs.extrasDisliked} onChange={e=>setPrefs({...prefs,extrasDisliked:e.target.value})}/></label></div><div className="health-box"><span>♡</span><div><h3>Health, allergies & dietary needs</h3><p>Share only what you’re comfortable with. Flow uses this to avoid unsuitable suggestions—not to diagnose or treat.</p><label>Allergies or foods you must avoid<textarea rows={2} placeholder="Example: peanuts, shellfish, lactose…" value={prefs.allergies} onChange={e=>setPrefs({...prefs,allergies:e.target.value})}/></label><label>Health conditions or guidance you follow<textarea rows={3} placeholder="Example: diabetes, kidney condition, low sodium guidance, pregnancy, digestive issues…" value={prefs.health} onChange={e=>setPrefs({...prefs,health:e.target.value})}/></label>{prefs.health&&<div className="medical-note"><b>We’ll keep these needs visible.</b> For medical conditions, medication interactions, pregnancy, eating-disorder recovery, or therapeutic diets, review your plan with a qualified clinician or registered dietitian before relying on it.</div>}</div></div><div className="meal-controls"><label>Eating style<select value={prefs.style} onChange={e=>setPrefs({...prefs,style:e.target.value})}><option>Balanced & flexible</option><option>Higher protein</option><option>Vegetarian</option><option>Plant-forward</option><option>Simple familiar foods</option></select></label><label>Meals per day<select value={prefs.mealsPerDay} onChange={e=>setPrefs({...prefs,mealsPerDay:+e.target.value})}><option value="3">3 meals</option><option value="4">3 meals + snack</option><option value="5">3 meals + 2 snacks</option></select></label></div><button className="primary meal-generate" onClick={save}>✦ Build my meal flow <span>→</span></button></div></section></>:<><section className="meal-overview"><div><span>THIS WEEK’S APPROACH</span><h2>{prefs.style}</h2><p>Familiar foods · {prefs.mealsPerDay} eating moments · workout-supportive</p></div><div><span>BUILT AROUND</span><b>{prefs.likes.slice(0,4).join(" · ")||"Your preferences"}</b><small>{prefs.dislikes.length} dislikes excluded</small></div><button onClick={()=>setMode("setup")}>Edit preferences</button></section>{(prefs.health||prefs.allergies)&&<div className="care-banner"><span>♡</span><p><b>Your care notes are active</b><small>{prefs.allergies&&`Avoiding: ${prefs.allergies}. `}{prefs.health&&`Considering: ${prefs.health}.`} Please confirm medical nutrition choices with your care professional.</small></p></div>}<div className="meal-week">{days.map((meals,i)=><article key={i}><div className="meal-day"><span>{["MON","TUE","WED"][i]}</span><b>{["Pool Flow","Recovery Day","Core + Balance"][i]}</b><small>{i===1?"Rest & restore":"Training day"}</small></div><div className="meal-list">{meals.slice(0,prefs.mealsPerDay===3?3:4).map((meal,j)=><div key={meal}><span>{["MORNING","MIDDAY","EVENING","SNACK"][j]}</span><b>{meal}</b><small>{j===0?"Easy start · prep 5 min":j===1?"Balanced fuel · prep 15 min":j===2?"Comforting finish · prep 25 min":"Quick & familiar"}</small><button aria-label={`Swap ${meal}`}>↻</button></div>)}</div></article>)}</div><div className="meal-foot"><div><span>✦</span><p><b>Flexible by design</b><small>Portions and energy needs are individual. Use hunger, fullness, training demands, and professional guidance rather than treating this as a prescription.</small></p></div><button onClick={()=>setMode("setup")}>Adjust my foods</button></div></>}</div>}
+const defaultMeals: MealPrefs = {
+  likes: [],
+  dislikes: [],
+  extrasLiked: "",
+  extrasDisliked: "",
+  health: "",
+  allergies: "",
+  style: "Balanced & flexible",
+  mealsPerDay: 3,
+};
+function Meals({
+  data,
+  setData,
+}: {
+  data: Saved;
+  setData: (d: Saved) => void;
+}) {
+  const [prefs, setPrefs] = useState<MealPrefs>(data.mealPrefs || defaultMeals);
+  const [mode, setMode] = useState<"setup" | "plan">(
+    data.mealPrefs ? "plan" : "setup",
+  );
+  const [category, setCategory] = useState(0);
+  const toggle = (food: string, kind: "likes" | "dislikes") =>
+    setPrefs((p) => {
+      const other = kind === "likes" ? "dislikes" : "likes";
+      return {
+        ...p,
+        [kind]: p[kind].includes(food)
+          ? p[kind].filter((x) => x !== food)
+          : [...p[kind], food],
+        [other]: p[other].filter((x) => x !== food),
+      };
+    });
+  const save = () => {
+    setData({ ...data, mealPrefs: prefs });
+    setMode("plan");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const protein =
+    prefs.likes.find((x) => foodGroups[0].foods.includes(x)) || "chicken";
+  const fruit =
+    prefs.likes.find((x) => foodGroups[2].foods.includes(x)) || "berries";
+  const veg =
+    prefs.likes.find((x) => foodGroups[1].foods.includes(x)) || "carrots";
+  const starch =
+    prefs.likes.find((x) => foodGroups[3].foods.includes(x)) || "rice";
+  const days = [
+    [
+      `Creamy ${fruit} overnight oats`,
+      `${protein} & ${starch} power bowl`,
+      `Sheet-pan ${protein} with ${veg}`,
+      "Greek yogurt + fruit",
+    ],
+    [
+      `${protein} breakfast wrap`,
+      `${protein} crunch salad`,
+      `Cozy ${protein} and ${starch} skillet`,
+      `${fruit} smoothie`,
+    ],
+    [
+      `${fruit} oat pancakes`,
+      `${protein} & cucumber rice bowl`,
+      `Simple ${protein}, potato & ${veg} plate`,
+      "Apple + yogurt",
+    ],
+  ];
+  return (
+    <div className="page meals-page">
+      <Header
+        eyebrow="NOURISH YOUR FLOW"
+        title={
+          mode === "setup"
+            ? "Food that feels like you"
+            : "Your flexible meal flow"
+        }
+        sub={
+          mode === "setup"
+            ? "Tell us what you actually enjoy. Picky eaters are welcome here."
+            : "Simple meals built around your tastes, routine, and the information you shared."
+        }
+      />
+      {mode === "setup" ? (
+        <>
+          <div className="meal-steps">
+            <span className="active">1 · Food preferences</span>
+            <span>2 · Health & needs</span>
+            <span>3 · Your meal flow</span>
+          </div>
+          <section className="food-picker">
+            <div className="food-tabs">
+              {foodGroups.map((g, i) => (
+                <button
+                  key={g.name}
+                  className={category === i ? "active" : ""}
+                  onClick={() => setCategory(i)}
+                >
+                  <span>{g.icon}</span>
+                  {g.name}
+                </button>
+              ))}
+            </div>
+            <div className="food-content">
+              <div className="food-heading">
+                <div>
+                  <span>CHOOSE WHAT WORKS</span>
+                  <h2>{foodGroups[category].name}</h2>
+                  <p>
+                    Tap once to like, twice to dislike. Leave it blank if you’re
+                    neutral.
+                  </p>
+                </div>
+                <div className="preference-key">
+                  <i className="like-dot" />
+                  Like <i className="dislike-dot" />
+                  Dislike
+                </div>
+              </div>
+              <div className="food-grid">
+                {foodGroups[category].foods.map((food) => (
+                  <button
+                    key={food}
+                    className={
+                      prefs.likes.includes(food)
+                        ? "liked"
+                        : prefs.dislikes.includes(food)
+                          ? "disliked"
+                          : ""
+                    }
+                    onClick={() =>
+                      toggle(
+                        food,
+                        prefs.likes.includes(food) ? "dislikes" : "likes",
+                      )
+                    }
+                  >
+                    <span>
+                      {prefs.likes.includes(food)
+                        ? "♡"
+                        : prefs.dislikes.includes(food)
+                          ? "×"
+                          : "+"}
+                    </span>
+                    {food}
+                    <small>
+                      {prefs.likes.includes(food)
+                        ? "Like"
+                        : prefs.dislikes.includes(food)
+                          ? "No thanks"
+                          : "Neutral"}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              <div className="extras-grid">
+                <label>
+                  <b>Anything else you love?</b>
+                  <small>
+                    Add brands, exact dishes, textures—anything helpful.
+                  </small>
+                  <textarea
+                    rows={3}
+                    placeholder="Example: plain bagels, crispy chicken, smooth yogurt…"
+                    value={prefs.extrasLiked}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, extrasLiked: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  <b>Anything else you won’t eat?</b>
+                  <small>
+                    No explanation needed. Flow will work around it.
+                  </small>
+                  <textarea
+                    rows={3}
+                    placeholder="Example: mixed textures, onions, spicy foods…"
+                    value={prefs.extrasDisliked}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, extrasDisliked: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="health-box">
+                <span>♡</span>
+                <div>
+                  <h3>Health, allergies & dietary needs</h3>
+                  <p>
+                    Share only what you’re comfortable with. Flow uses this to
+                    avoid unsuitable suggestions—not to diagnose or treat.
+                  </p>
+                  <label>
+                    Allergies or foods you must avoid
+                    <textarea
+                      rows={2}
+                      placeholder="Example: peanuts, shellfish, lactose…"
+                      value={prefs.allergies}
+                      onChange={(e) =>
+                        setPrefs({ ...prefs, allergies: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Health conditions or guidance you follow
+                    <textarea
+                      rows={3}
+                      placeholder="Example: diabetes, kidney condition, low sodium guidance, pregnancy, digestive issues…"
+                      value={prefs.health}
+                      onChange={(e) =>
+                        setPrefs({ ...prefs, health: e.target.value })
+                      }
+                    />
+                  </label>
+                  {prefs.health && (
+                    <div className="medical-note">
+                      <b>We’ll keep these needs visible.</b> For medical
+                      conditions, medication interactions, pregnancy,
+                      eating-disorder recovery, or therapeutic diets, review
+                      your plan with a qualified clinician or registered
+                      dietitian before relying on it.
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="meal-controls">
+                <label>
+                  Eating style
+                  <select
+                    value={prefs.style}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, style: e.target.value })
+                    }
+                  >
+                    <option>Balanced & flexible</option>
+                    <option>Higher protein</option>
+                    <option>Vegetarian</option>
+                    <option>Plant-forward</option>
+                    <option>Simple familiar foods</option>
+                  </select>
+                </label>
+                <label>
+                  Meals per day
+                  <select
+                    value={prefs.mealsPerDay}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, mealsPerDay: +e.target.value })
+                    }
+                  >
+                    <option value="3">3 meals</option>
+                    <option value="4">3 meals + snack</option>
+                    <option value="5">3 meals + 2 snacks</option>
+                  </select>
+                </label>
+              </div>
+              <button className="primary meal-generate" onClick={save}>
+                ✦ Build my meal flow <span>→</span>
+              </button>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="meal-overview">
+            <div>
+              <span>THIS WEEK’S APPROACH</span>
+              <h2>{prefs.style}</h2>
+              <p>
+                Familiar foods · {prefs.mealsPerDay} eating moments ·
+                workout-supportive
+              </p>
+            </div>
+            <div>
+              <span>BUILT AROUND</span>
+              <b>{prefs.likes.slice(0, 4).join(" · ") || "Your preferences"}</b>
+              <small>{prefs.dislikes.length} dislikes excluded</small>
+            </div>
+            <button onClick={() => setMode("setup")}>Edit preferences</button>
+          </section>
+          {(prefs.health || prefs.allergies) && (
+            <div className="care-banner">
+              <span>♡</span>
+              <p>
+                <b>Your care notes are active</b>
+                <small>
+                  {prefs.allergies && `Avoiding: ${prefs.allergies}. `}
+                  {prefs.health && `Considering: ${prefs.health}.`} Please
+                  confirm medical nutrition choices with your care professional.
+                </small>
+              </p>
+            </div>
+          )}
+          <div className="meal-week">
+            {days.map((meals, i) => (
+              <article key={i}>
+                <div className="meal-day">
+                  <span>{["MON", "TUE", "WED"][i]}</span>
+                  <b>{["Pool Flow", "Recovery Day", "Core + Balance"][i]}</b>
+                  <small>{i === 1 ? "Rest & restore" : "Training day"}</small>
+                </div>
+                <div className="meal-list">
+                  {meals
+                    .slice(0, prefs.mealsPerDay === 3 ? 3 : 4)
+                    .map((meal, j) => (
+                      <div key={meal}>
+                        <span>
+                          {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
+                        </span>
+                        <b>{meal}</b>
+                        <small>
+                          {j === 0
+                            ? "Easy start · prep 5 min"
+                            : j === 1
+                              ? "Balanced fuel · prep 15 min"
+                              : j === 2
+                                ? "Comforting finish · prep 25 min"
+                                : "Quick & familiar"}
+                        </small>
+                        <button aria-label={`Swap ${meal}`}>↻</button>
+                      </div>
+                    ))}
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="meal-foot">
+            <div>
+              <span>✦</span>
+              <p>
+                <b>Flexible by design</b>
+                <small>
+                  Portions and energy needs are individual. Use hunger,
+                  fullness, training demands, and professional guidance rather
+                  than treating this as a prescription.
+                </small>
+              </p>
+            </div>
+            <button onClick={() => setMode("setup")}>Adjust my foods</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
-function Profile({data,setData,clearData}:{data:Saved;setData:(d:Saved)=>void;clearData:()=>void}){const [editing,setEditing]=useState(false);const [name,setName]=useState(data.name||"");const save=()=>{setData({...data,name:name.trim()});setEditing(false)};return <div className="page"><Header eyebrow="YOUR SPACE" title="Profile & preferences" sub="You’re always in control of how Flow adapts."/><section className="profile-card"><span className="avatar large">{(data.name||"You").split(" ").map(x=>x[0]).join("").slice(0,2).toUpperCase()}</span><div><h2>{data.name||"Your profile"}</h2><p>Flow member · {data.completed} workouts completed</p></div><button onClick={()=>setEditing(true)}>Edit profile</button></section>{editing&&<section className="profile-editor"><h3>Edit profile</h3><label>Display name<input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></label><div><button className="secondary" onClick={()=>setEditing(false)}>Cancel</button><button className="primary" onClick={save}>Save changes</button></div></section>}<section className="settings"><h3>Workout preferences</h3><div><span>Preferred environments</span><b>{data.environments.join(", ")||"Not chosen"}</b></div><div><span>Experience</span><b>{data.experience}</b></div><div><span>Activity level</span><b>{data.activity}</b></div><div><span>Weekly goal</span><b>{data.days} workouts</b></div><h3>Meal preferences</h3><div><span>Meal plan</span><b>{data.mealPrefs?`${data.mealPrefs.style} · ${data.mealPrefs.likes.length} likes saved`:"Not set up yet"}</b></div><h3>Accessibility & sound</h3><label><span>Voice announcements<small>Exercise, set and timer cues</small></span><input type="checkbox" defaultChecked/></label><label><span>Automatic rest progression<small>Move on when the timer ends</small></span><input type="checkbox" defaultChecked/></label><button className="reset" onClick={()=>{if(confirm("Clear all Flow data on this device? This cannot be undone."))clearData()}}>Clear my data</button></section></div>}
+function Profile({
+  data,
+  setData,
+  clearData,
+}: {
+  data: Saved;
+  setData: (d: Saved) => void;
+  clearData: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(data.name || "");
+  const save = () => {
+    setData({ ...data, name: name.trim() });
+    setEditing(false);
+  };
+  return (
+    <div className="page">
+      <Header
+        eyebrow="YOUR SPACE"
+        title="Profile & preferences"
+        sub="You’re always in control of how Flow adapts."
+      />
+      <section className="profile-card">
+        <span className="avatar large">
+          {(data.name || "You")
+            .split(" ")
+            .map((x) => x[0])
+            .join("")
+            .slice(0, 2)
+            .toUpperCase()}
+        </span>
+        <div>
+          <h2>{data.name || "Your profile"}</h2>
+          <p>Flow member · {data.completed} workouts completed</p>
+        </div>
+        <button onClick={() => setEditing(true)}>Edit profile</button>
+      </section>
+      {editing && (
+        <section className="profile-editor">
+          <h3>Edit profile</h3>
+          <label>
+            Display name
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+            />
+          </label>
+          <div>
+            <button className="secondary" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+            <button className="primary" onClick={save}>
+              Save changes
+            </button>
+          </div>
+        </section>
+      )}
+      <section className="settings">
+        <h3>Workout preferences</h3>
+        <div>
+          <span>Preferred environments</span>
+          <b>{data.environments.join(", ") || "Not chosen"}</b>
+        </div>
+        <div>
+          <span>Experience</span>
+          <b>{data.experience}</b>
+        </div>
+        <div>
+          <span>Activity level</span>
+          <b>{data.activity}</b>
+        </div>
+        <div>
+          <span>Weekly goal</span>
+          <b>{data.days} workouts</b>
+        </div>
+        <h3>Meal preferences</h3>
+        <div>
+          <span>Meal plan</span>
+          <b>
+            {data.mealPrefs
+              ? `${data.mealPrefs.style} · ${data.mealPrefs.likes.length} likes saved`
+              : "Not set up yet"}
+          </b>
+        </div>
+        <h3>Accessibility & sound</h3>
+        <label>
+          <span>
+            Voice announcements<small>Exercise, set and timer cues</small>
+          </span>
+          <input type="checkbox" defaultChecked />
+        </label>
+        <label>
+          <span>
+            Automatic rest progression<small>Move on when the timer ends</small>
+          </span>
+          <input type="checkbox" defaultChecked />
+        </label>
+        <button
+          className="reset"
+          onClick={() => {
+            if (
+              confirm(
+                "Clear all Flow data on this device? This cannot be undone.",
+              )
+            )
+              clearData();
+          }}
+        >
+          Clear my data
+        </button>
+      </section>
+    </div>
+  );
+}
