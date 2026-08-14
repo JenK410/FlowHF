@@ -429,7 +429,7 @@ export default function FlowFitness() {
     <div className="app-shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => go("home")}>
-          <span className="brandmark">f</span>
+          <span className="brandmark"><img src="/fhf-logo-source.png" alt="" /></span>
           <span>
             flow <b>fitness</b>
           </span>
@@ -514,7 +514,7 @@ function Welcome({ start, demo }: { start: () => void; demo: () => void }) {
     <main className="welcome-screen">
       <nav>
         <button className="brand">
-          <span className="brandmark">f</span>
+          <span className="brandmark"><img src="/fhf-logo-source.png" alt="" /></span>
           <span>
             flow <b>fitness</b>
           </span>

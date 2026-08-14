@@ -56,15 +56,21 @@ button {
   font-weight: 800;
 }
 .brandmark {
-  width: 35px;
-  height: 35px;
-  border-radius: 50% 50% 46% 52%;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(140deg, #b7eedb, #88d6be);
-  color: white;
-  font: italic 700 27px Georgia;
-  transform: rotate(-8deg);
+  position: relative;
+  flex: 0 0 66px;
+  width: 66px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 5px 15px rgba(42, 87, 75, .08);
+}
+.brandmark img {
+  position: absolute;
+  width: 98px;
+  max-width: none;
+  left: -16px;
+  top: -32px;
 }
 .nav-label {
   margin: 38px 12px 12px;
