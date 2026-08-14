@@ -430,8 +430,8 @@ export default function FlowFitness() {
       <aside className="sidebar">
         <button className="brand" onClick={() => go("home")}>
           <span className="brandmark"><img src="/fhf-logo-source.png" alt="" /></span>
-          <span>
-            flow <b>fitness</b>
+          <span className="brandname">
+            Flow <b>Health &amp; Fitness</b>
           </span>
         </button>
         <div className="nav-label">MENU</div>
@@ -515,8 +515,8 @@ function Welcome({ start, demo }: { start: () => void; demo: () => void }) {
       <nav>
         <button className="brand">
           <span className="brandmark"><img src="/fhf-logo-source.png" alt="" /></span>
-          <span>
-            flow <b>fitness</b>
+          <span className="brandname">
+            Flow <b>Health &amp; Fitness</b>
           </span>
         </button>
         <span>Fitness that adapts to you.</span>

@@ -49,11 +49,18 @@ button {
   align-items: center;
   gap: 10px;
   color: var(--ink);
-  font-size: 20px;
+  font-size: 15px;
   text-align: left;
 }
 .brand b {
-  font-weight: 800;
+  font-weight: 700;
+}
+.brandname {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  letter-spacing: -.2px;
 }
 .brandmark {
   position: relative;
@@ -2378,13 +2385,7 @@ main {
     font-size: 13px;
   }
 }
-.brand b {
-  font-size: 0;
-}
-.brand b:after {
-  content: "health & fitness";
-  font-size: 20px;
-}
+.welcome-screen .brandname { font-size: 20px; gap: 6px; }
 .welcome-copy .eyebrow {
   font-size: 0;
 }
