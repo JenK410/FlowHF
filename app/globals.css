@@ -76,10 +76,10 @@ button {
 }
 .brandmark img {
   position: absolute;
-  width: 98px;
+  width: 118px;
   max-width: none;
-  left: -16px;
-  top: -32px;
+  left: -20px;
+  top: -20px;
 }
 .nav-label {
   margin: 38px 12px 12px;
