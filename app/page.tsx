@@ -62,6 +62,9 @@ type Saved = {
   checkins: { date: string; score: number; energy: number }[];
   plan: Workout[];
   mealPrefs?: MealPrefs;
+  goalStyle?: "happiness" | "date";
+  voiceAnnouncements?: boolean;
+  autoRestProgression?: boolean;
   bodyAreas?: string[];
   bodyReviewNotes?: string;
 };
@@ -261,15 +264,15 @@ const cleanInitial: Saved = {
   onboarded: false,
   goal: "",
   environments: [],
-  activity: "Sedentary",
-  experience: "Completely new to exercise",
-  days: 3,
-  happiness: 5,
+  activity: "",
+  experience: "",
+  days: 0,
+  happiness: 0,
   completed: 0,
   minutes: 0,
   streak: 0,
   checkins: [],
-  plan: demoPlan,
+  plan: [],
 };
 
 const nav = [
@@ -362,6 +365,7 @@ export default function FlowFitness() {
   const [started, setStarted] = useState(false);
   useEffect(() => {
     const s = localStorage.getItem("flow-fitness");
+    let hasSavedProfile = false;
     if (s)
       try {
         const saved = JSON.parse(s) as Saved;
@@ -369,16 +373,18 @@ export default function FlowFitness() {
           saved.goal === demoInitial.goal &&
           saved.completed === demoInitial.completed &&
           !saved.mealPrefs;
-        if (!wasBundledDemo) {
+        const hasCreatedData = !!(saved.accountCreated || saved.onboarded || saved.name || saved.goal?.trim() || saved.mealPrefs || saved.checkins?.length || saved.completed);
+        if (!wasBundledDemo && hasCreatedData) {
+          hasSavedProfile = true;
           setData(saved);
-          setStarted(saved.onboarded);
+          setStarted(!!(saved.onboarded || saved.accountCreated));
         }
       } catch {}
     const route = history.state?.flowScreen as Screen | "welcome" | undefined;
-    if (route && route !== "welcome") {
+    if (hasSavedProfile && route && route !== "welcome") {
       setScreen(route);
       setStarted(true);
-    } else history.replaceState({ flowScreen: s ? "home" : "welcome" }, "");
+    } else history.replaceState({ flowScreen: hasSavedProfile ? "home" : "welcome" }, "");
     setLoaded(true);
   }, []);
   useEffect(() => {
@@ -397,7 +403,8 @@ export default function FlowFitness() {
     return () => removeEventListener("popstate", back);
   }, []);
   useEffect(() => {
-    if (loaded && started)
+    const hasCreatedData = !!(data.accountCreated || data.onboarded || data.name || data.goal.trim() || data.mealPrefs || data.checkins.length || data.completed);
+    if (loaded && started && hasCreatedData)
       localStorage.setItem("flow-fitness", JSON.stringify(data));
   }, [data, loaded, started]);
   const go = (s: Screen) => {
@@ -462,22 +469,22 @@ export default function FlowFitness() {
           <p>Your plan adapts as you grow.</p>
         </div>
         <button className="profile-mini" onClick={() => go("profile")}>
-          <span className="avatar">JM</span>
+          <span className="avatar">{data.name?.slice(0,2).toUpperCase()||"G"}</span>
           <span>
-            <b>Jamie Morgan</b>
+            <b>{data.name||"Guest profile"}</b>
             <small>View profile</small>
           </span>
           <span>›</span>
         </button>
       </aside>
       <main>
-        {screen === "home" && <Home data={data} go={go} />}{" "}
+        {screen === "home" && (data.plan.length?<Home data={data} go={go} />:<Builder data={data} setData={setData} go={go} />)}{" "}
         {screen === "builder" && (
           <Builder data={data} setData={setData} go={go} />
         )}{" "}
-        {screen === "plan" && <Plan data={data} go={go} />}{" "}
+        {screen === "plan" && (data.plan.length?<Plan data={data} go={go} />:<Builder data={data} setData={setData} go={go} />)}{" "}
         {screen === "meals" && <Meals data={data} setData={setData} />}{" "}
-        {screen === "workout" && (
+        {screen === "workout" && data.plan.length>0 && (
           <Live
             workout={data.plan[0]}
             finish={() => {
@@ -598,7 +605,7 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
       <section className="welcome">
         <div>
           <p>
-            Good morning, Jamie <span>☀</span>
+            Good morning{data.name?`, ${data.name}`:""} <span>☀</span>
           </p>
           <h1>
             Ready to find your <em>flow?</em>
@@ -610,7 +617,7 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
         <div className="week-pill">
           <span>THIS WEEK</span>
           <b>
-            3 <small>of 3 flows</small>
+            {Math.min(data.completed,data.days)} <small>of {data.days} flows</small>
           </b>
           <i>
             <u style={{ width: "100%" }} />
@@ -623,8 +630,8 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
           <h2>{data.plan[0].title}</h2>
           <p>
             <span>◷ {data.plan[0].duration} min</span>
-            <span>◎ Beginner friendly</span>
-            <span>⌁ Pool</span>
+            <span>◎ {data.experience}</span>
+            <span>⌁ {data.environments[0]}</span>
           </p>
           <div className="focus">
             <span>MAIN FOCUS</span>
@@ -649,7 +656,7 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
         </div>
         <div className="orb">
           <span>FLOW 01</span>
-          <b>32</b>
+          <b>{data.plan[0].duration}</b>
           <small>MINUTES</small>
           <i></i>
         </div>
@@ -800,6 +807,7 @@ function Builder({
       dislikes: liked ? [...mealDraft.dislikes, food] : disliked ? mealDraft.dislikes.filter((x) => x !== food) : mealDraft.dislikes,
     });
   };
+  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : true;
   const next = () =>
     step < 19
       ? setStep(step + 1)
@@ -921,7 +929,7 @@ function Builder({
         )}
         {step === 4 && (
           <div className="goal-style">
-            <button className="selected">
+            <button className={draft.goalStyle==="happiness"?"selected":""} onClick={()=>setDraft({...draft,goalStyle:"happiness"})}>
               <span>♡</span>
               <b>Body happiness</b>
               <small>
@@ -929,7 +937,7 @@ function Builder({
                 comfort and joy.
               </small>
             </button>
-            <button>
+            <button className={draft.goalStyle==="date"?"selected":""} onClick={()=>setDraft({...draft,goalStyle:"date"})}>
               <span>◷</span>
               <b>Target date</b>
               <small>
@@ -1021,7 +1029,7 @@ function Builder({
           >
             ← Back
           </button>
-          <button className="primary" onClick={next}>
+          <button className="primary" disabled={!canContinue} onClick={next}>
             {step === 19 ? "See my plans" : "Continue"} →
           </button>
         </div>
@@ -1721,14 +1729,14 @@ const defaultMeals: MealPrefs = {
   extrasDisliked: "",
   health: "",
   allergies: "",
-  style: "Balanced & flexible",
-  mealsPerDay: 3,
+  style: "",
+  mealsPerDay: 0,
   pantry: "",
   mealIdeas: "",
   seasons: null,
   learnSpices: false,
-  weightUnit: "lb",
-  macroGoal: "maintain",
+  weightUnit: undefined,
+  macroGoal: undefined,
   moneySaver: false,
   pantryOnly: true,
   groceryStore: "",
@@ -2007,6 +2015,7 @@ function Meals({
                       setPrefs({ ...prefs, style: e.target.value })
                     }
                   >
+                    <option value="" disabled>Choose an eating style</option>
                     <option>Balanced & flexible</option>
                     <option>Higher protein</option>
                     <option>Vegetarian</option>
@@ -2022,6 +2031,7 @@ function Meals({
                       setPrefs({ ...prefs, mealsPerDay: +e.target.value })
                     }
                   >
+                    <option value="0" disabled>Choose meals per day</option>
                     <option value="3">3 meals</option>
                     <option value="4">3 meals + snack</option>
                     <option value="5">3 meals + 2 snacks</option>
@@ -2030,7 +2040,7 @@ function Meals({
               </div>
               </>}
               {setupStep === 6 && <>
-              <div className="meal-controls"><label>Goal<select value={prefs.macroGoal||"maintain"} onChange={e=>setPrefs({...prefs,macroGoal:e.target.value as MealPrefs["macroGoal"]})}><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||"lb"} onChange={e=>setPrefs({...prefs,weightUnit:e.target.value as "lb"|"kg"})}><option>lb</option><option>kg</option></select></div></label></div>
+              <div className="meal-controls"><label>Goal<select value={prefs.macroGoal||""} onChange={e=>setPrefs({...prefs,macroGoal:(e.target.value||undefined) as MealPrefs["macroGoal"]})}><option value="" disabled>Choose a goal</option><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||""} onChange={e=>setPrefs({...prefs,weightUnit:(e.target.value||undefined) as "lb"|"kg"|undefined})}><option value="" disabled>Unit</option><option>lb</option><option>kg</option></select></div></label></div>
               <div className="macro-guide"><span>PROTEIN STARTING RANGE</span><b>{proteinRange}</b><p>There isn’t one universal 100g rule. Flow uses body weight and goal for an educational starting range, then spreads protein across meals. Health conditions, pregnancy, or therapeutic diets should be reviewed with a clinician or dietitian.</p></div>
               </>}
               <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
@@ -2274,13 +2284,13 @@ function Profile({
           <span>
             Voice announcements<small>Exercise, set and timer cues</small>
           </span>
-          <input type="checkbox" defaultChecked />
+          <input type="checkbox" checked={!!data.voiceAnnouncements} onChange={e=>setData({...data,voiceAnnouncements:e.target.checked})} />
         </label>
         <label>
           <span>
             Automatic rest progression<small>Move on when the timer ends</small>
           </span>
-          <input type="checkbox" defaultChecked />
+          <input type="checkbox" checked={!!data.autoRestProgression} onChange={e=>setData({...data,autoRestProgression:e.target.checked})} />
         </label>
         <details className="data-controls">
           <summary>Data &amp; privacy controls</summary>
