@@ -48,7 +48,7 @@ button {
   background: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--ink);
   font-size: 15px;
   text-align: left;
@@ -63,11 +63,12 @@ button {
   white-space: nowrap;
   letter-spacing: -.2px;
   font-weight: 700;
+  font-size: 10.5px;
 }
 .brandmark {
   position: relative;
-  flex: 0 0 66px;
-  width: 66px;
+  flex: 0 0 86px;
+  width: 86px;
   height: 36px;
   overflow: hidden;
   border-radius: 0;
@@ -76,10 +77,10 @@ button {
 }
 .brandmark img {
   position: absolute;
-  width: 118px;
+  width: 126px;
   max-width: none;
-  left: -20px;
-  top: -20px;
+  left: -21px;
+  top: -14px;
   mix-blend-mode: multiply;
 }
 .nav-label {
@@ -2388,7 +2389,7 @@ main {
     font-size: 13px;
   }
 }
-.welcome-screen .brandname { font-size: 20px; gap: 6px; }
+.welcome-screen .brandmark{flex-basis:120px;width:120px;height:44px}.welcome-screen .brandmark img{width:175px;left:-30px;top:-24px}.welcome-screen .brandname{font-size:18px;gap:6px}
 .welcome-copy .eyebrow {
   font-size: 0;
 }
