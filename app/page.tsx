@@ -787,7 +787,6 @@ function Builder({
 }) {
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
-  const [foodCategory, setFoodCategory] = useState(0);
   const [bodyMedia, setBodyMedia] = useState<{url:string;type:string;name:string}[]>([]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const mealDraft = draft.mealPrefs || defaultMeals;
@@ -801,31 +800,34 @@ function Builder({
     });
   };
   const next = () =>
-    step < 10
+    step < 19
       ? setStep(step + 1)
       : (setData({ ...draft, plan: generatedPlan, onboarded: true }), go("plan"));
   return (
     <div className="page builder">
       <Header
-        eyebrow={`STEP ${step} OF 10`}
+        eyebrow={`STEP ${step} OF 19`}
         title={
-          [
+          step >= 6 && step <= 14
+            ? `Foods you enjoy · ${foodGroups[step - 6].name}`
+            : [
             "Tell Flow what you want",
             "Where do you like to move?",
             "Meet your starting point",
             "Choose your goal style",
             "Make it yours",
-            "Foods you enjoy",
-            "What is in your kitchen?",
-            "Health, allergies & needs",
-            "Shape your meal routine",
-            "Meet your Flow",
-          ][step - 1]
+            ][step - 1] || [
+              "Add your own foods",
+              "What is in your kitchen?",
+              "Health, allergies & needs",
+              "Shape your meal routine",
+              "Meet your Flow",
+            ][step - 15]
         }
         sub="Simple answers are enough. You can change anything later."
       />
       <div className="stepper">
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => (
+        {Array.from({ length: 19 }, (_, index) => index + 1).map((x) => (
           <i key={x} className={x <= step ? "done" : ""} />
         ))}
       </div>
@@ -959,23 +961,24 @@ function Builder({
             />
           </>
         )}
-        {step === 6 && (
+        {step >= 6 && step <= 14 && (
           <div className="onboarding-foods">
-            <p className="helper">Go category by category. Tap once for like, twice for dislike, and again for neutral.</p>
-            <div className="food-tabs onboarding-tabs">
-              {foodGroups.map((group, index) => <button key={group.name} className={foodCategory === index ? "active" : ""} onClick={() => setFoodCategory(index)}><span>{group.icon}</span>{group.name}</button>)}
-            </div>
-            <h3>{foodGroups[foodCategory].name}</h3>
+            <p className="helper">Choose what you like, dislike, or feel neutral about. You can leave every option blank.</p>
+            <h3><span aria-hidden="true">{foodGroups[step - 6].icon}</span> {foodGroups[step - 6].name}</h3>
             <div className="food-grid">
-              {foodGroups[foodCategory].foods.map((food) => <button key={food} className={mealDraft.likes.includes(food) ? "liked" : mealDraft.dislikes.includes(food) ? "disliked" : ""} onClick={() => toggleMealFood(food)}>{food}<small>{mealDraft.likes.includes(food) ? "Like" : mealDraft.dislikes.includes(food) ? "Dislike" : "Neutral"}</small></button>)}
+              {foodGroups[step - 6].foods.map((food) => <button key={food} className={mealDraft.likes.includes(food) ? "liked" : mealDraft.dislikes.includes(food) ? "disliked" : ""} onClick={() => toggleMealFood(food)}>{food}<small>{mealDraft.likes.includes(food) ? "Like" : mealDraft.dislikes.includes(food) ? "Dislike" : "Neutral"}</small></button>)}
             </div>
+          </div>
+        )}
+        {step === 15 && (
+          <div className="onboarding-foods">
             <label className="field-label">Anything else you love?</label>
             <textarea rows={2} value={mealDraft.extrasLiked} onChange={(e) => updateMeal({ extrasLiked: e.target.value })} placeholder="Add foods we did not list" />
             <label className="field-label">Anything else you avoid?</label>
             <textarea rows={2} value={mealDraft.extrasDisliked} onChange={(e) => updateMeal({ extrasDisliked: e.target.value })} placeholder="Add dislikes we did not list" />
           </div>
         )}
-        {step === 7 && (
+        {step === 16 && (
           <div>
             <label className="field-label">Ingredients you already have</label>
             <textarea rows={7} value={mealDraft.pantry || ""} onChange={(e) => updateMeal({ pantry: e.target.value })} placeholder="Frozen ground turkey, rice, eggs, canned beans, seasonings…" />
@@ -984,7 +987,7 @@ function Builder({
             <textarea rows={4} value={mealDraft.mealIdeas || ""} onChange={(e) => updateMeal({ mealIdeas: e.target.value })} placeholder="Type family recipes, favorite meals, or combinations you want made healthier" />
           </div>
         )}
-        {step === 8 && (
+        {step === 17 && (
           <div>
             <label className="field-label">Food allergies or ingredients that are unsafe for you</label>
             <textarea rows={3} value={mealDraft.allergies} onChange={(e) => updateMeal({ allergies: e.target.value })} placeholder="For example: peanuts, shellfish, dairy" />
@@ -993,7 +996,7 @@ function Builder({
             <div className="notice"><span><b>Safety first</b><small>Flow can adapt general meal ideas but does not diagnose or replace care from your clinician or registered dietitian.</small></span></div>
           </div>
         )}
-        {step === 9 && (
+        {step === 18 && (
           <div>
             <Choice title="Meal style" options={["Balanced & flexible", "High protein", "Plant-forward", "Lower cost", "Quick & easy"]} value={mealDraft.style} set={(style) => updateMeal({ style })} />
             <label className="field-label">Meals per day</label>
@@ -1001,7 +1004,7 @@ function Builder({
             <label className="money-toggle"><input type="checkbox" checked={!!mealDraft.moneySaver} onChange={(e) => updateMeal({ moneySaver: e.target.checked })}/><span><b>Money-saver mode</b><small>Prioritize pantry ingredients, leftovers, frozen proteins, store brands, and budget-friendly swaps.</small></span></label>
           </div>
         )}
-        {step === 10 && (
+        {step === 19 && (
           <div className="meet-flow">
             <span className="big-check">✓</span>
             <h2>Your movement and meal Flow is ready</h2>
@@ -1018,7 +1021,7 @@ function Builder({
             ← Back
           </button>
           <button className="primary" onClick={next}>
-            {step === 10 ? "See my plans" : "Continue"} →
+            {step === 19 ? "See my plans" : "Continue"} →
           </button>
         </div>
       </div>
