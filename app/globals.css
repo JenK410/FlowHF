@@ -1676,6 +1676,16 @@ main {
     display: grid;
   }
 }
+
+/* Keep the accessible media picker from widening narrow phones. */
+.media-upload input {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @media (max-width: 620px) {
   .page {
     padding: 21px 16px 95px;
