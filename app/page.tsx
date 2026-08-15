@@ -1749,6 +1749,7 @@ function Meals({
   const [planVersion, setPlanVersion] = useState(0);
   const [showGrocery, setShowGrocery] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
+  const [kitchenPhotos, setKitchenPhotos] = useState<{url:string;name:string}[]>([]);
   const toggle = (food: string, kind: "likes" | "dislikes") =>
     setPrefs((p) => {
       const other = kind === "likes" ? "dislikes" : "likes";
@@ -1820,6 +1821,12 @@ function Meals({
   const staples = [protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
   const groceryItems = staples.filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
+  const recipeFor = (meal: string) => {
+    const used = pantryItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
+    const ingredients = used.length ? used : pantryItems.slice(0, Math.min(3, pantryItems.length));
+    const method = /sheet-pan|roasted|oven-baked/i.test(meal) ? "Heat the oven to 400°F. Arrange the ingredients in an even layer and cook until safely done and browned." : /slow-simmered/i.test(meal) ? "Combine the listed ingredients in a covered pot with only enough water to prevent sticking. Simmer gently until safely cooked and tender." : /bowl|plate/i.test(meal) ? "Cook each listed ingredient using your preferred safe method, then portion them together in a bowl or plate." : "Warm a skillet over medium heat. Cook the listed ingredients in order from longest-cooking to quickest, stirring until safely done.";
+    return {ingredients, method};
+  };
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
     if (!navigator.geolocation) return setLocationMessage("Location is not supported in this browser. Choose a favorite store instead.");
@@ -1952,8 +1959,13 @@ function Meals({
               {setupStep === 2 &&
               <section className="pantry-coach">
                 <div className="coach-title"><span>♨</span><div><b>What’s in your kitchen?</b><small>List anything you have—even random odds and ends. Flow will build meals around it and suggest healthier, flavorful swaps.</small></div></div>
+                <section className="kitchen-photo-review">
+                  <div><b>Show Flow your fridge, freezer, or pantry</b><small>Take or upload clear photos, then confirm the visible ingredients below. Photos stay on this device and are not uploaded in this prototype.</small></div>
+                  <label className="kitchen-photo-upload"><input type="file" accept="image/*" multiple capture="environment" onChange={e=>{const files=Array.from(e.target.files||[]);setKitchenPhotos(old=>[...old,...files.map(file=>({url:URL.createObjectURL(file),name:file.name}))])}}/><span>＋ Take or upload kitchen photos</span></label>
+                  {kitchenPhotos.length>0&&<><div className="kitchen-photo-grid">{kitchenPhotos.map((photo,index)=><figure key={photo.url}><img src={photo.url} alt={`Kitchen inventory ${index+1}`}/><button aria-label={`Remove ${photo.name}`} onClick={()=>setKitchenPhotos(items=>items.filter((_,i)=>i!==index))}>×</button></figure>)}</div><p className="photo-confirm-note"><b>Confirm what is visible.</b> Add every ingredient Flow may use to the list below. This confirmation prevents incorrect photo guesses and unlisted foods from entering your plan.</p></>}
+                </section>
                 <div className="extras-grid">
-                  <label><b>Ingredients I have</b><textarea rows={4} placeholder="Chicken thighs, canned beans, tortillas, frozen broccoli, rice…" value={prefs.pantry||""} onChange={e=>setPrefs({...prefs,pantry:e.target.value})}/></label>
+                  <label><b>Ingredients I have or confirmed from photos</b><textarea rows={4} placeholder="Chicken thighs, canned beans, tortillas, frozen broccoli, rice…" value={prefs.pantry||""} onChange={e=>setPrefs({...prefs,pantry:e.target.value})}/></label>
                   <label><b>Meals or ideas I want to try</b><textarea rows={4} placeholder="A lighter creamy pasta, crispy tacos, grandma-style chicken…" value={prefs.mealIdeas||""} onChange={e=>setPrefs({...prefs,mealIdeas:e.target.value})}/></label>
                 </div>
                 <div className="seasoning-choice"><b>Do you normally season your food?</b><div><button className={prefs.seasons===true?"selected":""} onClick={()=>setPrefs({...prefs,seasons:true})}>Yes, bring the flavor</button><button className={prefs.seasons===false?"selected":""} onClick={()=>setPrefs({...prefs,seasons:false})}>Not really</button></div></div>
@@ -2084,6 +2096,10 @@ function Meals({
                                 ? "Comforting finish · prep 25 min"
                                 : "Quick & familiar"}
                         </small>
+                        <details className="meal-recipe">
+                          <summary>View full recipe</summary>
+                          <div><b>Use</b><p>{recipeFor(meal).ingredients.length?recipeFor(meal).ingredients.map(item=>`1 serving ${item}`).join(" · "):"Add ingredients under What’s in your kitchen to build this recipe."}</p><b>Cook</b><p>{recipeFor(meal).method}</p><b>Flavor</b><p>{prefs.seasons===false&&!prefs.learnSpices?"Keep it plain, or choose the seasoning lesson in your preferences.":prefs.learnSpices?"Start with ¼ tsp garlic powder, ¼ tsp smoked paprika, and a pinch of pepper per serving when those seasonings are in your confirmed kitchen list.":"Use only seasonings from your confirmed kitchen list, tasting gradually as you cook."}</p></div>
+                        </details>
                         <button aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻</button>
                       </div>
                     ))}

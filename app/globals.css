@@ -1705,10 +1705,135 @@ main {
   width: 100%;
 }
 
+.kitchen-photo-review {
+  margin: 16px 0 20px;
+  padding: 18px;
+  border: 1px solid #d8e8e2;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.kitchen-photo-review b,
+.kitchen-photo-review small {
+  display: block;
+}
+
+.kitchen-photo-review small,
+.photo-confirm-note {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.kitchen-photo-upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  margin-top: 14px;
+  border: 1.5px dashed #88cdb6;
+  border-radius: 11px;
+  color: #397d68;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.kitchen-photo-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+.kitchen-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.kitchen-photo-grid figure {
+  position: relative;
+  aspect-ratio: 1;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #eef5f2;
+}
+
+.kitchen-photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kitchen-photo-grid button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.92);
+}
+
+.meal-recipe {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+
+.meal-recipe summary {
+  color: #397d68;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.meal-recipe > div {
+  margin-top: 9px;
+  padding: 11px;
+  border-radius: 9px;
+  background: #f3faf7;
+}
+
+.meal-recipe b,
+.meal-recipe p {
+  display: block;
+  margin: 0;
+}
+
+.meal-recipe b {
+  margin-top: 8px;
+  font-size: 9px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.meal-recipe b:first-child {
+  margin-top: 0;
+}
+
+.meal-recipe p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
 @media (max-width: 720px) {
   .pantry-plan-actions {
     width: 100%;
     margin-top: 14px;
+  }
+
+  .kitchen-photo-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
