@@ -1693,6 +1693,25 @@ main {
   width: 100%;
 }
 
+.pantry-plan-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 9px;
+  width: min(100%, 310px);
+}
+
+.pantry-plan-actions button {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .pantry-plan-actions {
+    width: 100%;
+    margin-top: 14px;
+  }
+}
+
 @media (min-width: 721px) {
   .meal-question-page {
     padding: 42px 48px;

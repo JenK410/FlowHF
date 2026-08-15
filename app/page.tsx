@@ -40,6 +40,7 @@ type MealPrefs = {
   weightUnit?: "lb" | "kg";
   macroGoal?: "lose" | "maintain" | "gain";
   moneySaver?: boolean;
+  pantryOnly?: boolean;
   groceryStore?: string;
   locationChoice?: "location" | "store";
   coordinates?: { latitude: number; longitude: number };
@@ -1729,6 +1730,7 @@ const defaultMeals: MealPrefs = {
   weightUnit: "lb",
   macroGoal: "maintain",
   moneySaver: false,
+  pantryOnly: true,
   groceryStore: "",
 };
 function Meals({
@@ -1790,7 +1792,15 @@ function Meals({
     [`Protein oatmeal with ${fruit}`, `${pantryLead[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
     [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
   ];
-  const days = planVersion % 2 ? [...dayTemplates.slice(3), ...dayTemplates.slice(0, 3)] : dayTemplates;
+  const pantryMeal = (index: number) => pantryItems[index % pantryItems.length];
+  const pantryOnlyDays = pantryItems.length ? Array.from({length: 7}, (_, day) =>
+    Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => {
+      const first = pantryMeal(day + meal);
+      const second = pantryItems.length > 1 ? pantryMeal(day + meal + 1) : "";
+      return second ? `${first} + ${second} pantry meal` : `${first} pantry meal`;
+    })) : [];
+  const expandedDays = planVersion % 2 ? [...dayTemplates.slice(3), ...dayTemplates.slice(0, 3)] : dayTemplates;
+  const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
   const staples = [protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
   const groceryItems = staples.filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
@@ -2031,7 +2041,7 @@ function Meals({
             </div>
           )}
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Using your ${prefs.pantry.split(",").slice(0,4).join(", ")}, start with a flexible bowl, skillet, soup, wrap, or sheet-pan meal.`:"We’ll adapt the meal idea you shared."}</p><div><b>Healthier, still delicious</b><small>Use Greek yogurt for part of heavy cream or sour cream; blend cottage cheese into sauces; bulk ground meat with beans or mushrooms; air-fry or roast for crispness; use broth, citrus, herbs, and toasted spices before adding extra oil.</small></div><div><b>Easy protein boosts</b><small>Stir egg whites into oats or eggs, add blended cottage cheese to pasta sauce, mix Greek yogurt into dips, add beans to taco meat, or finish bowls with tuna, chicken, tofu, or edamame. Choose additions that match your needs rather than chasing a fixed number.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s all-purpose blend · for 1 pound of protein</b><small>1 tsp smoked paprika · 1 tsp garlic powder · ½ tsp onion powder · ½ tsp dried thyme · ¼ tsp black pepper · ¼ tsp salt. Mix first, season both sides, rest 10 minutes, then cook. Finish with 1–2 tsp lemon juice to wake everything up.</small></div>}</section>}
-          {pantryItems.length>0&&<section className="pantry-priority"><div><span>PANTRY-FIRST PLAN</span><h3>Your kitchen ingredients come first</h3><p>The meals below prioritize {pantryItems.slice(0,5).join(", ")}. Anything else becomes an optional grocery item.</p></div><button onClick={()=>setPlanVersion(v=>v+1)}>Make me a different 7-day plan</button></section>}
+          {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Only ingredients you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Every meal below is built only from your kitchen list: ${pantryItems.slice(0,5).join(", ")}.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button></div></section>}
           <div className="meal-week">
             {days.map((meals, i) => (
               <article key={i}>
@@ -2065,7 +2075,7 @@ function Meals({
               </article>
             ))}
           </div>
-          <section className="grocery-builder">
+          {prefs.pantryOnly===false&&<section className="grocery-builder">
             <div><span>OPTIONAL GROCERY HELPER</span><h3>Want a list for what you’re missing?</h3><p>Flow keeps pantry ingredients off the list and estimates the remaining basics.</p></div>
             {!showGrocery?<div className="grocery-actions"><button className="primary" onClick={()=>setShowGrocery(true)}>Yes, make my list</button><button onClick={()=>setShowGrocery(false)}>Not now</button></div>:<div className="grocery-panel">
               <ul>{groceryItems.map(x=><li key={x}><span>✓</span>{x}</li>)}</ul>
@@ -2074,7 +2084,7 @@ function Meals({
               {locationMessage&&<p className="location-note">{locationMessage}</p>}
               <div className="bill-estimate"><span>ESTIMATED BILL</span><b>${estimatedTotal.toFixed(2)}</b><small>{prefs.groceryStore?`Estimated at ${prefs.groceryStore}`:prefs.coordinates?"Nearby value-store estimate":"Typical store-brand estimate"}. Prices vary by store, size, sales, and location; confirm current prices before shopping.</small></div>
             </div>}
-          </section>
+          </section>}
           <div className="meal-foot">
             <div>
               <span>✦</span>
