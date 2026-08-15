@@ -2382,7 +2382,7 @@ main {
     font-size: 13px;
   }
 }
-.welcome-screen .brandmark{flex-basis:105px;width:105px;height:44px}.welcome-screen .brandmark>span,.welcome-screen .brandmark>b{font-size:32px;line-height:40px}.welcome-screen .brandname{font-size:16px;gap:6px}
+.welcome-screen .brandmark{flex-basis:105px;width:105px;height:44px}.welcome-screen .brandmark>span,.welcome-screen .brandmark>b{font-size:32px;line-height:40px}.welcome-screen .brandname{display:none}
 .welcome-copy .eyebrow {
   font-size: 0;
 }
@@ -2630,7 +2630,7 @@ button{min-height:40px}.primary{display:inline-flex;align-items:center;justify-c
 .welcome-screen{padding:32px clamp(28px,5vw,78px) 24px}.welcome-screen nav{max-width:var(--content-max);width:100%;margin:0 auto}.welcome-screen>section{width:100%;gap:clamp(42px,7vw,92px)}.welcome-copy{max-width:510px}.welcome-copy h1{margin:12px 0 22px}.welcome-copy>p{max-width:500px;line-height:1.65}.welcome-actions{align-items:flex-start}.welcome-art{justify-self:center}.footer-quote{text-align:center}
 .sidebar{padding:28px 20px 22px}.sidebar>.brand{width:100%;justify-content:flex-start}.sidebar nav button{min-height:44px}.side-quote{margin-top:auto}.profile-mini{margin-top:16px}
 @media(max-width:900px){.page{padding:32px 26px 94px}.plan-summary{grid-template-columns:1fr 1fr}.plan-summary button{grid-column:1/3}.welcome-screen>section{gap:28px}.welcome-copy h1{font-size:50px}}
-@media(max-width:720px){.page{padding:24px 18px 104px}.page-header{margin:8px auto 24px}.page-header h1{font-size:34px}.form-card{padding:20px 16px}.plan-summary{grid-template-columns:1fr}.plan-summary button{grid-column:auto;width:100%}.week-head{align-items:center}.workout-head{padding:15px 12px;grid-template-columns:36px 1fr auto}.workout-head>span:last-child{white-space:nowrap}.welcome-screen{padding:20px 18px 28px}.welcome-screen nav{align-items:flex-start}.welcome-screen nav>span{margin-top:8px}.welcome-screen>section{padding-top:20px}.welcome-copy{text-align:center}.welcome-actions{align-items:center}.brandname{display:none}.welcome-screen .brandname{display:inline-flex}.metric-grid{grid-template-columns:repeat(2,1fr)}.meal-list>div{min-height:auto}.body-review,.pantry-coach,.grocery-builder{padding:16px}.mobile-nav{padding-bottom:max(8px,env(safe-area-inset-bottom))}}
+@media(max-width:720px){.page{padding:24px 18px 104px}.page-header{margin:8px auto 24px}.page-header h1{font-size:34px}.form-card{padding:20px 16px}.plan-summary{grid-template-columns:1fr}.plan-summary button{grid-column:auto;width:100%}.week-head{align-items:center}.workout-head{padding:15px 12px;grid-template-columns:36px 1fr auto}.workout-head>span:last-child{white-space:nowrap}.welcome-screen{padding:20px 18px 28px}.welcome-screen nav{align-items:flex-start}.welcome-screen nav>span{margin-top:8px}.welcome-screen>section{padding-top:20px}.welcome-copy{text-align:center}.welcome-actions{align-items:center}.brandname{display:none}.metric-grid{grid-template-columns:repeat(2,1fr)}.meal-list>div{min-height:auto}.body-review,.pantry-coach,.grocery-builder{padding:16px}.mobile-nav{padding-bottom:max(8px,env(safe-area-inset-bottom))}}
 
 @media (prefers-reduced-motion: no-preference) {
   button,
