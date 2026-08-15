@@ -46,6 +46,8 @@ type MealPrefs = {
 };
 type Saved = {
   name?: string;
+  accountEmail?: string;
+  accountCreated?: boolean;
   onboarded: boolean;
   goal: string;
   environments: string[];
@@ -2057,6 +2059,10 @@ function Profile({
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(data.name || "");
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [email, setEmail] = useState(data.accountEmail || "");
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetText, setResetText] = useState("");
   const save = () => {
     setData({ ...data, name: name.trim() });
     setEditing(false);
@@ -2083,6 +2089,48 @@ function Profile({
         </div>
         <button onClick={() => setEditing(true)}>Edit profile</button>
       </section>
+      <section className="account-card">
+        <div>
+          <span className="eyebrow">YOUR DATA</span>
+          <h3>{data.accountCreated ? "Account details" : "Use Flow your way"}</h3>
+          <p>
+            {data.accountCreated
+              ? `Signed in as ${data.accountEmail}. Your information also remains saved on this device.`
+              : "No account is required. Your plan, meals, check-ins, and progress are remembered privately on this device."}
+          </p>
+        </div>
+        <button className="secondary" onClick={() => setAccountOpen((value) => !value)}>
+          {data.accountCreated ? "Manage account" : "Create an optional account"}
+        </button>
+      </section>
+      {accountOpen && (
+        <section className="profile-editor account-editor">
+          <h3>{data.accountCreated ? "Manage account" : "Create your Flow account"}</h3>
+          <p>Accounts are optional. This prototype keeps your information on this device; secure cross-device syncing can be connected when the account service launches.</p>
+          <label>
+            Email address
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+          </label>
+          <div>
+            <button className="secondary" onClick={() => setAccountOpen(false)}>Cancel</button>
+            <button
+              className="primary"
+              disabled={!/^\S+@\S+\.\S+$/.test(email)}
+              onClick={() => {
+                setData({ ...data, accountEmail: email.trim(), accountCreated: true });
+                setAccountOpen(false);
+              }}
+            >
+              {data.accountCreated ? "Save account" : "Create account"}
+            </button>
+          </div>
+        </section>
+      )}
       {editing && (
         <section className="profile-editor">
           <h3>Edit profile</h3>
@@ -2145,19 +2193,25 @@ function Profile({
           </span>
           <input type="checkbox" defaultChecked />
         </label>
-        <button
-          className="reset"
-          onClick={() => {
-            if (
-              confirm(
-                "Clear all Flow data on this device? This cannot be undone.",
-              )
-            )
-              clearData();
-          }}
-        >
-          Clear my data
-        </button>
+        <details className="data-controls">
+          <summary>Data &amp; privacy controls</summary>
+          <p>Your information stays saved on this device unless you deliberately clear it.</p>
+          {!resetOpen ? (
+            <button className="reset" onClick={() => setResetOpen(true)}>Clear data from this device</button>
+          ) : (
+            <div className="reset-confirm">
+              <b>This permanently removes your plan, meals, and progress from this device.</b>
+              <label>
+                Type CLEAR to confirm
+                <input value={resetText} onChange={(e) => setResetText(e.target.value)} />
+              </label>
+              <div>
+                <button className="secondary" onClick={() => { setResetOpen(false); setResetText(""); }}>Cancel</button>
+                <button className="reset" disabled={resetText !== "CLEAR"} onClick={clearData}>Permanently clear data</button>
+              </div>
+            </div>
+          )}
+        </details>
       </section>
     </div>
   );
