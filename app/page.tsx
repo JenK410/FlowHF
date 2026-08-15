@@ -59,6 +59,8 @@ type Saved = {
   checkins: { date: string; score: number; energy: number }[];
   plan: Workout[];
   mealPrefs?: MealPrefs;
+  bodyAreas?: string[];
+  bodyReviewNotes?: string;
 };
 
 const demoPlan: Workout[] = [
@@ -780,6 +782,7 @@ function Builder({
 }) {
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
+  const [bodyMedia, setBodyMedia] = useState<{url:string;type:string;name:string}[]>([]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const next = () =>
     step < 6
@@ -832,6 +835,15 @@ function Builder({
                 </small>
               </span>
             </div>
+            <section className="body-review">
+              <div className="body-review-head"><span>OPTIONAL</span><h3>Show Flow what you mean</h3><p>Add front, side, or back photos—or a short movement video—then choose the areas you want your plan to address. Files stay on this device in the prototype and are not saved after the page closes.</p></div>
+              <label className="media-upload"><input type="file" accept="image/*,video/*" multiple capture="environment" onChange={e=>{const files=Array.from(e.target.files||[]);setBodyMedia(old=>[...old,...files.map(file=>({url:URL.createObjectURL(file),type:file.type,name:file.name}))])}}/><span>＋ Take or upload photos/videos</span><small>Use fitted clothing and consistent lighting only if you feel comfortable.</small></label>
+              {bodyMedia.length>0&&<div className="body-media-grid">{bodyMedia.map((m,i)=><div key={m.url}>{m.type.startsWith("video")?<video src={m.url} controls playsInline/>:<img src={m.url} alt={`Body goal reference ${i+1}`}/>}<button aria-label={`Remove ${m.name}`} onClick={()=>setBodyMedia(x=>x.filter((_,n)=>n!==i))}>×</button></div>)}</div>}
+              <b className="area-label">Which areas would you like to work on?</b>
+              <div className="body-area-chips">{["Shoulders","Upper back","Lower back","Chest","Arms","Waist/Core","Hips/Glutes","Thighs","Knees","Calves","Posture","Balance"].map(area=><button key={area} className={(draft.bodyAreas||[]).includes(area)?"selected":""} onClick={()=>setDraft({...draft,bodyAreas:(draft.bodyAreas||[]).includes(area)?(draft.bodyAreas||[]).filter(x=>x!==area):[...(draft.bodyAreas||[]),area]})}>{area}</button>)}</div>
+              <label className="field-label">What change would feel meaningful?</label><textarea rows={3} placeholder="For example: build my right hip, improve posture, feel more balanced…" value={draft.bodyReviewNotes||""} onChange={e=>setDraft({...draft,bodyReviewNotes:e.target.value})}/>
+              <p className="body-safety">Flow uses your selected goals to personalize fitness guidance. It does not diagnose conditions or judge your appearance. New weakness, numbness, severe pain, or rapid unexplained one-sided muscle loss should be professionally evaluated.</p>
+            </section>
           </>
         )}
         {step === 2 && (
@@ -1035,7 +1047,7 @@ function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
             {open === i && (
               <div className="exercise-list">
                 {w.exercises.map((e, j) => (
-                  <div key={j}>
+                  <div key={j} className="exercise-guide-card">
                     <span className="ex-num">{j + 1}</span>
                     <p>
                       <b>{e.name}</b>
@@ -1043,10 +1055,12 @@ function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
                         {e.target} · {e.equipment}
                       </small>
                       <em>{e.why}</em>
+                      <span className="exercise-how"><b>How to do it</b><small>{e.cue}</small><b>Make it easier</b><small>{e.modification}</small></span>
                     </p>
                     <strong>
                       {e.sets} × {e.reps ? `${e.reps} reps` : `${e.seconds}s`}
                     </strong>
+                    <FormDiagram name={e.name} />
                   </div>
                 ))}
                 <button className="primary" onClick={() => go("workout")}>
