@@ -1742,6 +1742,7 @@ function Meals({
   const [mode, setMode] = useState<"setup" | "plan">(
     data.mealPrefs ? "plan" : "setup",
   );
+  const [setupStep, setSetupStep] = useState(0);
   const [category, setCategory] = useState(0);
   const [planVersion, setPlanVersion] = useState(0);
   const [showGrocery, setShowGrocery] = useState(false);
@@ -1806,10 +1807,10 @@ function Meals({
   return (
     <div className="page meals-page">
       <Header
-        eyebrow="NOURISH YOUR FLOW"
+        eyebrow={mode === "setup" ? `MEAL SETUP · ${setupStep + 1} OF 7` : "NOURISH YOUR FLOW"}
         title={
           mode === "setup"
-            ? "Food that feels like you"
+            ? ["Foods you enjoy", "Your extra likes & dislikes", "What’s in your kitchen?", "Allergies to avoid", "Health needs to consider", "Your eating routine", "Macro guidance"][setupStep]
             : "Your flexible meal flow"
         }
         sub={
@@ -1820,12 +1821,9 @@ function Meals({
       />
       {mode === "setup" ? (
         <>
-          <div className="meal-steps">
-            <span className="active">1 · Food preferences</span>
-            <span>2 · Health & needs</span>
-            <span>3 · Your meal flow</span>
-          </div>
+          <div className="stepper meal-question-progress">{Array.from({length:7},(_,i)=><i key={i} className={i<=setupStep?"done":""}/>)}</div>
           <section className="food-picker">
+            {setupStep === 0 && <>
             <div className="food-tabs">
               {foodGroups.map((g, i) => (
                 <button
@@ -1890,6 +1888,10 @@ function Meals({
                   </button>
                 ))}
               </div>
+            </div>
+            </>}
+            <div className="food-content meal-question-page">
+              {setupStep === 1 && <>
               <div className="extras-grid">
                 <label>
                   <b>Anything else you love?</b>
@@ -1920,6 +1922,8 @@ function Meals({
                   />
                 </label>
               </div>
+              </>}
+              {setupStep === 2 &&
               <section className="pantry-coach">
                 <div className="coach-title"><span>♨</span><div><b>What’s in your kitchen?</b><small>List anything you have—even random odds and ends. Flow will build meals around it and suggest healthier, flavorful swaps.</small></div></div>
                 <div className="extras-grid">
@@ -1930,6 +1934,8 @@ function Meals({
                 {prefs.seasons===false&&<div className="spice-invite"><p><b>Want Grandma Flow to teach you?</b><small>Recipes will include friendly, exact spice measurements and explain when to add them—bold flavor, sensible sodium.</small></p><button className={prefs.learnSpices?"selected":""} onClick={()=>setPrefs({...prefs,learnSpices:!prefs.learnSpices})}>{prefs.learnSpices?"✓ Teach me":"Yes, teach me"}</button></div>}
                 <label className="money-toggle"><input type="checkbox" checked={prefs.moneySaver||false} onChange={e=>setPrefs({...prefs,moneySaver:e.target.checked})}/><span><b>Money Saver mode</b><small>Favor frozen and store-brand foods, economical proteins, planned leftovers, and batch recipes. Great for frozen ground turkey or a flavorful half-turkey, half-70/30-beef blend.</small></span></label>
               </section>
+              }
+              {setupStep === 3 &&
               <div className="health-box">
                 <span>♡</span>
                 <div>
@@ -1949,28 +1955,11 @@ function Meals({
                       }
                     />
                   </label>
-                  <label>
-                    Health conditions or guidance you follow
-                    <textarea
-                      rows={3}
-                      placeholder="Example: diabetes, kidney condition, low sodium guidance, pregnancy, digestive issues…"
-                      value={prefs.health}
-                      onChange={(e) =>
-                        setPrefs({ ...prefs, health: e.target.value })
-                      }
-                    />
-                  </label>
-                  {prefs.health && (
-                    <div className="medical-note">
-                      <b>We’ll keep these needs visible.</b> For medical
-                      conditions, medication interactions, pregnancy,
-                      eating-disorder recovery, or therapeutic diets, review
-                      your plan with a qualified clinician or registered
-                      dietitian before relying on it.
-                    </div>
-                  )}
                 </div>
               </div>
+              }
+              {setupStep === 4 && <div className="health-box"><span>♡</span><div><h3>Health conditions or professional guidance</h3><p>Share only what you are comfortable sharing. Flow uses this to adjust general suggestions, not to diagnose or treat.</p><label>Health conditions or guidance you follow<textarea rows={5} placeholder="Example: diabetes, kidney condition, low sodium guidance, pregnancy, digestive issues…" value={prefs.health} onChange={(e)=>setPrefs({...prefs,health:e.target.value})}/></label>{prefs.health&&<div className="medical-note"><b>We’ll keep these needs visible.</b> Review therapeutic nutrition choices with a qualified clinician or registered dietitian.</div>}</div></div>}
+              {setupStep === 5 && <>
               <div className="meal-controls">
                 <label>
                   Eating style
@@ -2000,13 +1989,13 @@ function Meals({
                     <option value="5">3 meals + 2 snacks</option>
                   </select>
                 </label>
-                <label>Goal<select value={prefs.macroGoal||"maintain"} onChange={e=>setPrefs({...prefs,macroGoal:e.target.value as MealPrefs["macroGoal"]})}><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label>
-                <label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||"lb"} onChange={e=>setPrefs({...prefs,weightUnit:e.target.value as "lb"|"kg"})}><option>lb</option><option>kg</option></select></div></label>
               </div>
+              </>}
+              {setupStep === 6 && <>
+              <div className="meal-controls"><label>Goal<select value={prefs.macroGoal||"maintain"} onChange={e=>setPrefs({...prefs,macroGoal:e.target.value as MealPrefs["macroGoal"]})}><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||"lb"} onChange={e=>setPrefs({...prefs,weightUnit:e.target.value as "lb"|"kg"})}><option>lb</option><option>kg</option></select></div></label></div>
               <div className="macro-guide"><span>PROTEIN STARTING RANGE</span><b>{proteinRange}</b><p>There isn’t one universal 100g rule. Flow uses body weight and goal for an educational starting range, then spreads protein across meals. Health conditions, pregnancy, or therapeutic diets should be reviewed with a clinician or dietitian.</p></div>
-              <button className="primary meal-generate" onClick={save}>
-                ✦ Build my meal flow <span>→</span>
-              </button>
+              </>}
+              <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
             </div>
           </section>
         </>
