@@ -2783,6 +2783,7 @@ main {
 
 .welcome-screen {
   min-height: 100svh;
+  margin-left: 0;
 }
 
 .welcome-screen nav,
