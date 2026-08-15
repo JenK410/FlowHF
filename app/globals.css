@@ -2436,7 +2436,8 @@ main {
 }
 .flow-ring b,
 .flow-ring span,
-.flow-ring small {
+.flow-ring small,
+.flow-ring em {
   position: absolute;
   font-size: 9px;
   letter-spacing: 2px;
@@ -2451,6 +2452,13 @@ main {
 }
 .flow-ring small {
   bottom: 26px;
+}
+.flow-ring em {
+  left: 0;
+  top: 51%;
+  color: #4b9f84;
+  font-style: normal;
+  transform: rotate(-90deg);
 }
 .welcome-screen footer {
   text-align: center;

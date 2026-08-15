@@ -534,6 +534,7 @@ function Welcome({ start, account, demo }: { start: () => void; account: () => v
             <b>MOVE</b>
             <span>NOURISH</span>
             <small>GROW</small>
+            <em>FLOW</em>
           </div>
         </div>
         <div className="welcome-copy">
@@ -561,8 +562,7 @@ function Welcome({ start, account, demo }: { start: () => void; account: () => v
         </div>
       </section>
       <footer>
-        Movement that meets you where you are. &nbsp;·&nbsp; No account
-        required.
+        Move. Nourish. Grow. Flow. &nbsp;·&nbsp; No account required.
       </footer>
     </main>
   );
