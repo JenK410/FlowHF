@@ -1792,13 +1792,29 @@ function Meals({
     [`Protein oatmeal with ${fruit}`, `${pantryLead[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
     [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
   ];
-  const pantryMeal = (index: number) => pantryItems[index % pantryItems.length];
+  const pantryMeal = (index: number) => pantryItems[(index + planVersion) % pantryItems.length];
+  const pantryDish = (day: number, meal: number) => {
+    const first = pantryMeal(day * 2 + meal);
+    if (pantryItems.length === 1) {
+      const singleStyles = ["Crispy roasted", "Pan-seared", "Slow-simmered", "Oven-baked", "Warm chopped", "Skillet-style", "Simply seasoned"];
+      return `${singleStyles[(day + meal + planVersion) % singleStyles.length]} ${first}`;
+    }
+    const second = pantryMeal(day * 2 + meal + 1);
+    const third = pantryItems.length > 2 ? pantryMeal(day * 2 + meal + 2) : "";
+    const styles = [
+      `${first} and ${second} skillet`,
+      `${first}-${second} power bowl`,
+      `Sheet-pan ${first} with ${second}`,
+      `Warm ${first} and ${second} hash`,
+      `Slow-simmered ${first} with ${second}`,
+      `Crispy ${first} and ${second} plate`,
+      `${first} with a ${second} topping`,
+    ];
+    const title = styles[(day + meal + planVersion) % styles.length];
+    return third && meal % 2 === 1 ? `${title} and ${third}` : title;
+  };
   const pantryOnlyDays = pantryItems.length ? Array.from({length: 7}, (_, day) =>
-    Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => {
-      const first = pantryMeal(day + meal);
-      const second = pantryItems.length > 1 ? pantryMeal(day + meal + 1) : "";
-      return second ? `${first} + ${second} pantry meal` : `${first} pantry meal`;
-    })) : [];
+    Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => pantryDish(day, meal))) : [];
   const expandedDays = planVersion % 2 ? [...dayTemplates.slice(3), ...dayTemplates.slice(0, 3)] : dayTemplates;
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
   const staples = [protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
@@ -2041,7 +2057,7 @@ function Meals({
             </div>
           )}
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Using your ${prefs.pantry.split(",").slice(0,4).join(", ")}, start with a flexible bowl, skillet, soup, wrap, or sheet-pan meal.`:"We’ll adapt the meal idea you shared."}</p><div><b>Healthier, still delicious</b><small>Use Greek yogurt for part of heavy cream or sour cream; blend cottage cheese into sauces; bulk ground meat with beans or mushrooms; air-fry or roast for crispness; use broth, citrus, herbs, and toasted spices before adding extra oil.</small></div><div><b>Easy protein boosts</b><small>Stir egg whites into oats or eggs, add blended cottage cheese to pasta sauce, mix Greek yogurt into dips, add beans to taco meat, or finish bowls with tuna, chicken, tofu, or edamame. Choose additions that match your needs rather than chasing a fixed number.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s all-purpose blend · for 1 pound of protein</b><small>1 tsp smoked paprika · 1 tsp garlic powder · ½ tsp onion powder · ½ tsp dried thyme · ¼ tsp black pepper · ¼ tsp salt. Mix first, season both sides, rest 10 minutes, then cook. Finish with 1–2 tsp lemon juice to wake everything up.</small></div>}</section>}
-          {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Only ingredients you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Every meal below is built only from your kitchen list: ${pantryItems.slice(0,5).join(", ")}.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button></div></section>}
+          {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Real meals from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow turns ${pantryItems.slice(0,5).join(", ")} into named dishes using different cooking methods—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           <div className="meal-week">
             {days.map((meals, i) => (
               <article key={i}>
@@ -2068,7 +2084,7 @@ function Meals({
                                 ? "Comforting finish · prep 25 min"
                                 : "Quick & familiar"}
                         </small>
-                        <button aria-label={`Swap ${meal}`}>↻</button>
+                        <button aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻</button>
                       </div>
                     ))}
                 </div>
