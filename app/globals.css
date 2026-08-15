@@ -70,9 +70,9 @@ button {
   width: 66px;
   height: 36px;
   overflow: hidden;
-  border-radius: 9px;
-  background: #fff;
-  box-shadow: 0 5px 15px rgba(42, 87, 75, .08);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .brandmark img {
   position: absolute;
@@ -80,6 +80,7 @@ button {
   max-width: none;
   left: -20px;
   top: -20px;
+  mix-blend-mode: multiply;
 }
 .nav-label {
   margin: 38px 12px 12px;
