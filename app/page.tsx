@@ -421,6 +421,12 @@ export default function FlowFitness() {
           history.pushState({ flowScreen: "builder" }, "");
           setScreen("builder");
         }}
+        account={() => {
+          setData(cleanInitial);
+          setStarted(true);
+          history.pushState({ flowScreen: "profile" }, "");
+          setScreen("profile");
+        }}
         demo={() => {
           setData(demoInitial);
           setStarted(true);
@@ -511,7 +517,7 @@ export default function FlowFitness() {
   );
 }
 
-function Welcome({ start, demo }: { start: () => void; demo: () => void }) {
+function Welcome({ start, account, demo }: { start: () => void; account: () => void; demo: () => void }) {
   return (
     <main className="welcome-screen">
       <nav>
@@ -545,8 +551,9 @@ function Welcome({ start, demo }: { start: () => void; demo: () => void }) {
             experience.
           </p>
           <button className="primary" onClick={start}>
-            Create my Flow <span>→</span>
+            Continue as guest <span>→</span>
           </button>
+          <button className="secondary welcome-account" onClick={account}>Create an optional account</button>
           <button className="demo-button" onClick={demo}>
             Explore a sample plan
           </button>
@@ -780,16 +787,27 @@ function Builder({
 }) {
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
+  const [foodCategory, setFoodCategory] = useState(0);
   const [bodyMedia, setBodyMedia] = useState<{url:string;type:string;name:string}[]>([]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
+  const mealDraft = draft.mealPrefs || defaultMeals;
+  const updateMeal = (changes: Partial<MealPrefs>) => setDraft({ ...draft, mealPrefs: { ...mealDraft, ...changes } });
+  const toggleMealFood = (food: string) => {
+    const liked = mealDraft.likes.includes(food);
+    const disliked = mealDraft.dislikes.includes(food);
+    updateMeal({
+      likes: liked ? mealDraft.likes.filter((x) => x !== food) : disliked ? mealDraft.likes : [...mealDraft.likes, food],
+      dislikes: liked ? [...mealDraft.dislikes, food] : disliked ? mealDraft.dislikes.filter((x) => x !== food) : mealDraft.dislikes,
+    });
+  };
   const next = () =>
-    step < 6
+    step < 10
       ? setStep(step + 1)
       : (setData({ ...draft, plan: generatedPlan, onboarded: true }), go("plan"));
   return (
     <div className="page builder">
       <Header
-        eyebrow={`STEP ${step} OF 6`}
+        eyebrow={`STEP ${step} OF 10`}
         title={
           [
             "Tell Flow what you want",
@@ -797,13 +815,17 @@ function Builder({
             "Meet your starting point",
             "Choose your goal style",
             "Make it yours",
+            "Foods you enjoy",
+            "What is in your kitchen?",
+            "Health, allergies & needs",
+            "Shape your meal routine",
             "Meet your Flow",
           ][step - 1]
         }
         sub="Simple answers are enough. You can change anything later."
       />
       <div className="stepper">
-        {[1, 2, 3, 4, 5, 6].map((x) => (
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => (
           <i key={x} className={x <= step ? "done" : ""} />
         ))}
       </div>
@@ -938,20 +960,53 @@ function Builder({
           </>
         )}
         {step === 6 && (
+          <div className="onboarding-foods">
+            <p className="helper">Go category by category. Tap once for like, twice for dislike, and again for neutral.</p>
+            <div className="food-tabs onboarding-tabs">
+              {foodGroups.map((group, index) => <button key={group.name} className={foodCategory === index ? "active" : ""} onClick={() => setFoodCategory(index)}><span>{group.icon}</span>{group.name}</button>)}
+            </div>
+            <h3>{foodGroups[foodCategory].name}</h3>
+            <div className="food-grid">
+              {foodGroups[foodCategory].foods.map((food) => <button key={food} className={mealDraft.likes.includes(food) ? "liked" : mealDraft.dislikes.includes(food) ? "disliked" : ""} onClick={() => toggleMealFood(food)}>{food}<small>{mealDraft.likes.includes(food) ? "Like" : mealDraft.dislikes.includes(food) ? "Dislike" : "Neutral"}</small></button>)}
+            </div>
+            <label className="field-label">Anything else you love?</label>
+            <textarea rows={2} value={mealDraft.extrasLiked} onChange={(e) => updateMeal({ extrasLiked: e.target.value })} placeholder="Add foods we did not list" />
+            <label className="field-label">Anything else you avoid?</label>
+            <textarea rows={2} value={mealDraft.extrasDisliked} onChange={(e) => updateMeal({ extrasDisliked: e.target.value })} placeholder="Add dislikes we did not list" />
+          </div>
+        )}
+        {step === 7 && (
+          <div>
+            <label className="field-label">Ingredients you already have</label>
+            <textarea rows={7} value={mealDraft.pantry || ""} onChange={(e) => updateMeal({ pantry: e.target.value })} placeholder="Frozen ground turkey, rice, eggs, canned beans, seasonings…" />
+            <p className="helper">Your meal plan will use these first. Flow can build a separate grocery list for anything missing.</p>
+            <label className="field-label">Your own meal or recipe ideas</label>
+            <textarea rows={4} value={mealDraft.mealIdeas || ""} onChange={(e) => updateMeal({ mealIdeas: e.target.value })} placeholder="Type family recipes, favorite meals, or combinations you want made healthier" />
+          </div>
+        )}
+        {step === 8 && (
+          <div>
+            <label className="field-label">Food allergies or ingredients that are unsafe for you</label>
+            <textarea rows={3} value={mealDraft.allergies} onChange={(e) => updateMeal({ allergies: e.target.value })} placeholder="For example: peanuts, shellfish, dairy" />
+            <label className="field-label">Health issues or professional nutrition guidance to consider</label>
+            <textarea rows={4} value={mealDraft.health} onChange={(e) => updateMeal({ health: e.target.value })} placeholder="Share only what you are comfortable sharing" />
+            <div className="notice"><span><b>Safety first</b><small>Flow can adapt general meal ideas but does not diagnose or replace care from your clinician or registered dietitian.</small></span></div>
+          </div>
+        )}
+        {step === 9 && (
+          <div>
+            <Choice title="Meal style" options={["Balanced & flexible", "High protein", "Plant-forward", "Lower cost", "Quick & easy"]} value={mealDraft.style} set={(style) => updateMeal({ style })} />
+            <label className="field-label">Meals per day</label>
+            <div className="day-picker">{[2,3,4,5].map((count) => <button key={count} className={mealDraft.mealsPerDay === count ? "selected" : ""} onClick={() => updateMeal({ mealsPerDay: count })}>{count}<small>meals</small></button>)}</div>
+            <label className="money-toggle"><input type="checkbox" checked={!!mealDraft.moneySaver} onChange={(e) => updateMeal({ moneySaver: e.target.checked })}/><span><b>Money-saver mode</b><small>Prioritize pantry ingredients, leftovers, frozen proteins, store brands, and budget-friendly swaps.</small></span></label>
+          </div>
+        )}
+        {step === 10 && (
           <div className="meet-flow">
             <span className="big-check">✓</span>
-            <h2>Your {generatedPlan.length}-day {draft.environments[0] || "Home"} Flow is ready</h2>
-            <p>
-              Built to gradually rebuild your right hip, strengthen your back,
-              and improve balance—with modest side-specific volume.
-            </p>
-            {generatedPlan.map((w, i) => (
-              <div key={w.title}>
-                <span>{["MON", "WED", "FRI"][i]}</span>
-                <b>{w.title}</b>
-                <small>{w.duration} min</small>
-              </div>
-            ))}
+            <h2>Your movement and meal Flow is ready</h2>
+            <p>Your {generatedPlan.length}-day exercise plan and {mealDraft.mealsPerDay}-meal daily rhythm use the goals, foods, kitchen ingredients, and needs you shared.</p>
+            {generatedPlan.map((w, i) => <div key={w.title}><span>{["MON", "WED", "FRI", "SAT", "SUN"][i]}</span><b>{w.title}</b><small>{w.duration} min</small></div>)}
           </div>
         )}
         <div className="form-actions">
@@ -963,7 +1018,7 @@ function Builder({
             ← Back
           </button>
           <button className="primary" onClick={next}>
-            {step === 6 ? "See my plan" : "Continue"} →
+            {step === 10 ? "See my plans" : "Continue"} →
           </button>
         </div>
       </div>
