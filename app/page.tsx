@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type Screen =
-  "home" | "builder" | "plan" | "meals" | "workout" | "progress" | "profile";
+  "home" | "builder" | "subscribe" | "plan" | "meals" | "workout" | "progress" | "profile";
 type Exercise = {
   name: string;
   reps?: number;
@@ -52,6 +52,8 @@ type MealPrefs = {
   coordinates?: { latitude: number; longitude: number };
 };
 type Saved = {
+  profileId?: string;
+  sessionId?: string;
   name?: string;
   accountEmail?: string;
   accountCreated?: boolean;
@@ -73,6 +75,11 @@ type Saved = {
   autoRestProgression?: boolean;
   bodyAreas?: string[];
   bodyReviewNotes?: string;
+  resultsGenerated?: boolean;
+  subscriptionStatus?: "none" | "pending" | "active" | "past_due" | "canceled" | "expired";
+  subscriptionTier?: "flowhf-monthly";
+  subscriptionCheckedAt?: string;
+  privacyConsent?: boolean;
 };
 
 const demoPlan: Workout[] = [
@@ -279,7 +286,14 @@ const cleanInitial: Saved = {
   streak: 0,
   checkins: [],
   plan: [],
+  subscriptionStatus: "none",
 };
+
+const newPrivateId = (prefix: string) =>
+  `${prefix}_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
+
+const hasActiveSubscription = (data: Saved) =>
+  data.subscriptionStatus === "active";
 
 const nav = [
   { id: "home", label: "Home", icon: "⌂" },
@@ -413,7 +427,17 @@ export default function FlowFitness() {
     if (loaded && started && hasCreatedData)
       localStorage.setItem("flow-fitness", JSON.stringify(data));
   }, [data, loaded, started]);
+  useEffect(() => {
+    const lockedScreens: Screen[] = ["home", "plan", "meals", "workout", "progress"];
+    if (loaded && data.resultsGenerated && !hasActiveSubscription(data) && lockedScreens.includes(screen)) {
+      history.replaceState({flowScreen:"subscribe"}, "");
+      setScreen("subscribe");
+    }
+  }, [data.resultsGenerated, data.subscriptionStatus, loaded, screen]);
   const go = (s: Screen) => {
+    if (["home", "plan", "meals", "workout", "progress"].includes(s) && data.resultsGenerated && !hasActiveSubscription(data)) {
+      s = "subscribe";
+    }
     history.pushState({ flowScreen: s }, "");
     setScreen(s);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -430,13 +454,13 @@ export default function FlowFitness() {
     return (
       <Welcome
         start={() => {
-          setData(cleanInitial);
+          setData({...cleanInitial, profileId:newPrivateId("guest"), sessionId:newPrivateId("session")});
           setStarted(true);
           history.pushState({ flowScreen: "builder" }, "");
           setScreen("builder");
         }}
         account={(name,email) => {
-          setData({...cleanInitial,name,accountEmail:email,accountCreated:true});
+          setData({...cleanInitial,name,accountEmail:email,accountCreated:true,profileId:newPrivateId("profile"),sessionId:newPrivateId("session")});
           setStarted(true);
           history.pushState({ flowScreen: "builder" }, "");
           setScreen("builder");
@@ -488,6 +512,7 @@ export default function FlowFitness() {
         {screen === "builder" && (
           <Builder data={data} setData={setData} go={go} />
         )}{" "}
+        {screen === "subscribe" && <SubscriptionGate data={data} setData={setData} go={go} />}{" "}
         {screen === "plan" && (data.plan.length?<Plan data={data} go={go} />:<Builder data={data} setData={setData} go={go} />)}{" "}
         {screen === "meals" && <Meals data={data} setData={setData} />}{" "}
         {screen === "workout" && data.plan.length>0 && (
@@ -840,7 +865,7 @@ function Builder({
   const next = () =>
     step < 20
       ? setStep(step + 1)
-      : (setData({ ...draft, plan: generatedPlan, onboarded: true }), go("plan"));
+      : (setData({ ...draft, plan: generatedPlan, onboarded: true, resultsGenerated:true, subscriptionStatus:draft.subscriptionStatus||"none" }), go("subscribe"));
   return (
     <div className="page builder">
       <Header
@@ -1074,7 +1099,7 @@ function Builder({
             ← Back
           </button>
           <button className="primary" disabled={!canContinue} onClick={next}>
-            {step === 20 ? "See my plans" : "Continue"} →
+            {step === 20 ? "Continue to unlock" : "Continue"} →
           </button>
         </div>
       </div>
@@ -1107,6 +1132,44 @@ function Choice({
       ))}
     </div>
   );
+}
+
+function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>void;go:(screen:Screen)=>void}) {
+  const [loading,setLoading]=useState(false);
+  const [message,setMessage]=useState("");
+  const verify=async()=>{
+    setLoading(true);setMessage("Checking your membership…");
+    try{
+      const response=await fetch("/api/billing/entitlement",{cache:"no-store"});
+      const result=await response.json() as {active?:boolean;status?:Saved["subscriptionStatus"]};
+      if(result.active){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});go("plan");return}
+      setMessage("We have not received an active subscription yet. If you just paid, wait a few seconds and check again.");
+    }catch{setMessage("We could not verify the membership right now. Your questionnaire and generated plan remain saved.")}
+    finally{setLoading(false)}
+  };
+  useEffect(()=>{if(new URLSearchParams(location.search).get("checkout")==="success")void verify()},[]);
+  const checkout=async()=>{
+    setLoading(true);setMessage("");
+    try{
+      const response=await fetch("/api/billing/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:data.accountEmail})});
+      const result=await response.json() as {url?:string;error?:string};
+      if(!response.ok||!result.url)throw new Error(result.error||"Checkout could not be started.");
+      location.assign(result.url);
+    }catch(error){setMessage(error instanceof Error?error.message:"Checkout could not be started.");setLoading(false)}
+  };
+  return <div className="page subscription-page">
+    <Header eyebrow="YOUR FLOW IS READY" title="Unlock your personalized results" sub="You finished every question. Your plan is generated and waiting—nothing you entered will be lost."/>
+    <section className="subscription-card">
+      <div className="subscription-ready"><span>✓</span><div><b>{data.plan.length}-day movement plan generated</b><small>Plus your personalized meal rhythm, grocery preferences, and progress tools.</small></div></div>
+      <div className="subscription-price"><span>$</span><b>5</b><em>/ month</em></div>
+      <ul><li>Personalized workouts and exercise guidance</li><li>Complete meal planning and grocery tools</li><li>Progress check-ins and plan adaptation</li><li>Cancel through secure Stripe billing</li></ul>
+      <button className="primary subscribe-button" disabled={loading} onClick={checkout}>{loading?"Please wait…":"Subscribe securely with Stripe"}</button>
+      <button className="secondary" disabled={loading} onClick={verify}>Already subscribed? Check access</button>
+      {message&&<p className="subscription-message" role="status">{message}</p>}
+      <p className="subscription-privacy"><b>Your information stays yours.</b> FlowHF never uses one person’s questionnaire, goals, food choices, health selections, grocery data, or plans to generate another person’s results.</p>
+      <button className="edit-before-pay" onClick={()=>go("builder")}>← Edit my answers before subscribing</button>
+    </section>
+  </div>;
 }
 
 function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
