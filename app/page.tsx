@@ -2006,14 +2006,15 @@ function Meals({
   const weeklyChange = weightChange && targetWeeks ? weightChange/targetWeeks : 0;
   const weightUnitLabel = prefs.weightUnit || "lb";
   const paceNeedsCare = weeklyChange > (prefs.weightUnit === "kg" ? .9 : 2);
-  const pantryLead = pantryItems.length ? pantryItems : [protein, starch, veg];
+  const preferredFoods = [protein, starch, veg, fruit];
+  const planIngredients = pantryItems.length ? pantryItems : preferredFoods;
   const dayTemplates = [
-    [`Creamy ${fruit} overnight oats`, `${pantryLead[0]} & ${pantryLead[1] || starch} power bowl`, `Sheet-pan ${pantryLead[0]} with ${pantryLead[2] || veg}`, "Greek yogurt + fruit"],
-    [`${protein} breakfast wrap`, `${pantryLead[1] || protein} crunch salad`, `Cozy ${pantryLead[0]} and ${starch} skillet`, `${fruit} smoothie`],
-    [`${fruit} oat pancakes`, `${pantryLead[0]} & cucumber rice bowl`, `Simple ${pantryLead[1] || protein}, potato & ${veg} plate`, "Apple + yogurt"],
-    [`Savory ${pantryLead[0]} breakfast bowl`, `Leftover ${pantryLead[1] || protein} wrap`, `${protein} taco skillet`, "Cottage cheese + fruit"],
-    [`${fruit} yogurt crunch`, `${pantryLead[2] || veg} and ${protein} soup`, `Grandma Flow ${protein} meatloaf plate`, "Seasoned popcorn + yogurt"],
-    [`Protein oatmeal with ${fruit}`, `${pantryLead[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
+    [`Creamy ${fruit} overnight oats`, `${planIngredients[0]} & ${planIngredients[1] || starch} power bowl`, `Sheet-pan ${planIngredients[0]} with ${planIngredients[2] || veg}`, "Greek yogurt + fruit"],
+    [`${protein} breakfast wrap`, `${planIngredients[1] || protein} crunch salad`, `Cozy ${planIngredients[0]} and ${starch} skillet`, `${fruit} smoothie`],
+    [`${fruit} oat pancakes`, `${planIngredients[0]} & cucumber rice bowl`, `Simple ${planIngredients[1] || protein}, potato & ${veg} plate`, "Apple + yogurt"],
+    [`Savory ${planIngredients[0]} breakfast bowl`, `Leftover ${planIngredients[1] || protein} wrap`, `${protein} taco skillet`, "Cottage cheese + fruit"],
+    [`${fruit} yogurt crunch`, `${planIngredients[2] || veg} and ${protein} soup`, `Grandma Flow ${protein} meatloaf plate`, "Seasoned popcorn + yogurt"],
+    [`Protein oatmeal with ${fruit}`, `${planIngredients[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
     [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
   ];
   const ketoTemplates = [
@@ -2052,11 +2053,12 @@ function Meals({
   const expandedDays = planVersion % 2 ? [...selectedTemplates.slice(3), ...selectedTemplates.slice(0, 3)] : selectedTemplates;
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
   const staples = prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
-  const groceryItems = staples.filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
+  const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
   const recipeFor = (meal: string) => {
-    const used = pantryItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
-    const ingredients = used.length ? used : pantryItems.slice(0, Math.min(3, pantryItems.length));
+    const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
+    const used = allowedRecipeItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
+    const ingredients = used.length ? used : allowedRecipeItems.slice(0, Math.min(3, allowedRecipeItems.length));
     const amountFor=(item:string)=>{
       if(/chicken|turkey|beef|pork|fish|salmon|tuna|tofu|shrimp/i.test(item))return `4 oz ${item}`;
       if(/egg/i.test(item))return `2 ${item}`;
@@ -2148,6 +2150,7 @@ function Meals({
                     Tap once to like, twice to dislike. Leave it blank if you’re
                     neutral.
                   </p>
+                  <p className="preference-inventory-note"><b>Likes are preferences—not pantry items.</b> Flow only treats food entered under “What’s in your kitchen?” as something you already have.</p>
                 </div>
                 <div className="preference-key">
                   <i className="like-dot" />
@@ -2347,7 +2350,7 @@ function Meals({
           {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Real meals from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow turns ${pantryItems.slice(0,5).join(", ")} into named dishes using different cooking methods—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           <section className="grocery-spotlight">
             <div className="grocery-spotlight-icon">▤</div>
-            <div className="grocery-spotlight-copy"><span>GROCERY &amp; STORE TOOLS</span><h3>Plan your food and your shopping together</h3><p>Choose whether Flow should use only your kitchen or add missing ingredients with a consolidated list, estimated cost, and store options.</p></div>
+            <div className="grocery-spotlight-copy"><span>GROCERY &amp; STORE TOOLS</span><h3>Plan your food and your shopping together</h3><p>Choose whether Flow should use only your kitchen or add missing ingredients with a consolidated list, estimated cost, and store options.</p><small>Liked foods are recommendations only. They stay on the shopping list unless you also entered them in your kitchen inventory.</small></div>
             <div className="grocery-spotlight-stats"><div><b>{prefs.pantryOnly===false?groceryItems.length:0}</b><small>items to buy</small></div><div><b>{prefs.pantryOnly===false?`$${estimatedTotal.toFixed(2)}`:"$0"}</b><small>estimated</small></div></div>
             <div className="grocery-spotlight-actions">
               <button className={prefs.pantryOnly===false?"primary":""} onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true);setTimeout(()=>document.getElementById("grocery-tools")?.scrollIntoView({behavior:"smooth",block:"start"}),50)}}>Make my grocery list</button>
