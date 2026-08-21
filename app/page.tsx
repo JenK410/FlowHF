@@ -2054,7 +2054,30 @@ function Meals({
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
   const staples = prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
   const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
-  const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
+  const itemPrice = (item:string) => {
+    if (/chicken|turkey|beef|pork|fish|salmon|shrimp/i.test(item)) return 5.48;
+    if (/tofu|beans|lentil/i.test(item)) return 2.18;
+    if (/egg/i.test(item)) return 3.24;
+    if (/cheese/i.test(item)) return 3.48;
+    if (/yogurt|cottage/i.test(item)) return 4.12;
+    if (/rice|pasta|oat|quinoa|wrap|bread/i.test(item)) return 2.74;
+    if (/broth/i.test(item)) return 2.08;
+    if (/garlic|onion/i.test(item)) return 1.18;
+    if (/berries|apple|banana|fruit|mango|peach|grape/i.test(item)) return 3.36;
+    if (/greens|cucumber|carrot|vegetable|veg/i.test(item)) return 2.42;
+    return 2.88;
+  };
+  const storeCatalog = [
+    {name:"Aldi", factor:.89, note:"Strong value on store-brand basics", url:"https://www.aldi.us/", shop:"https://new.aldi.us/"},
+    {name:"Walmart", factor:.94, note:"Broad selection and competitive pickup pricing", url:"https://www.walmart.com/store/finder", shop:"https://www.walmart.com/cp/food/976759"},
+    {name:"Kroger", factor:1.04, note:"Digital coupons may lower this estimate", url:"https://www.kroger.com/stores/grocery", shop:"https://www.kroger.com/"},
+    {name:"Target", factor:1.08, note:"Convenient pickup; Circle offers can help", url:"https://www.target.com/store-locator/find-stores", shop:"https://www.target.com/c/grocery/-/N-5xt1a"},
+    {name:"Instacart", factor:1.13, note:"Convenient comparison; fees and markups may apply", url:"https://www.instacart.com/store", shop:"https://www.instacart.com/"},
+  ];
+  const baseTotal = groceryItems.reduce((sum,item)=>sum+itemPrice(item),0);
+  const storeEstimates = storeCatalog.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
+  const estimatedTotal = storeEstimates[0]?.total || 0;
+  const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
   const recipeFor = (meal: string) => {
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
     const used = allowedRecipeItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
@@ -2409,7 +2432,19 @@ function Meals({
               <div className="store-choice"><b>How should Flow compare stores?</b><button onClick={useLocation}>Share my location</button><button onClick={()=>setPrefs({...prefs,locationChoice:"store"})}>I’ll choose my store</button></div>
               {prefs.locationChoice==="store"&&<label>Favorite store<input placeholder="Walmart, Aldi, Kroger…" value={prefs.groceryStore||""} onChange={e=>setPrefs({...prefs,groceryStore:e.target.value})} onBlur={()=>setData({...data,mealPrefs:prefs})}/></label>}
               {locationMessage&&<p className="location-note">{locationMessage}</p>}
-              <div className="bill-estimate"><span>ESTIMATED BILL</span><b>${estimatedTotal.toFixed(2)}</b><small>{prefs.groceryStore?`Estimated at ${prefs.groceryStore}`:prefs.coordinates?"Nearby value-store estimate":"Typical store-brand estimate"}. Prices vary by store, size, sales, and location; confirm current prices before shopping.</small></div>
+              <div className="store-results">
+                <div className="store-results-head"><div><span>STORE RECOMMENDATIONS</span><h3>{storeEstimates[0]?.name} is the best estimated value</h3><p>Compared for this exact grocery list using typical package prices. Open each store to confirm today’s local price, size, sale, and availability.</p></div><a className="nearby-store-link" href={mapSearchUrl} target="_blank" rel="noreferrer">View nearby stores ↗</a></div>
+                <div className="store-cards">{storeEstimates.map((store,index)=><article className={index===0?"recommended-store":""} key={store.name}>
+                  {index===0&&<span className="best-store-badge">CHEAPEST ESTIMATE</span>}
+                  <div className="store-card-title"><h4>{store.name}</h4><b>${store.total.toFixed(2)}</b></div>
+                  <p>{store.note}</p>
+                  <small>{groceryItems.length} items · about ${(store.total/Math.max(1,groceryItems.length)).toFixed(2)} per item</small>
+                  <div><a href={store.shop} target="_blank" rel="noreferrer">Shop {store.name} ↗</a><a href={store.url} target="_blank" rel="noreferrer">Find a store</a></div>
+                </article>)}</div>
+                <details className="price-breakdown"><summary>See estimated prices for every item</summary><div>{groceryItems.map(item=><p key={item}><span>{item}</span><b>${(itemPrice(item)*storeEstimates[0].factor*(prefs.moneySaver?.94:1)).toFixed(2)}</b></p>)}</div></details>
+              </div>
+              {prefs.groceryStore&&<div className="bill-estimate"><span>YOUR SELECTED STORE</span><b>{prefs.groceryStore}</b><small>Flow will keep this preference alongside the ranked recommendations. Use the store’s site to confirm its current local total.</small><a href={`https://www.google.com/search?q=${encodeURIComponent(`${prefs.groceryStore} online grocery shopping`)}`} target="_blank" rel="noreferrer">Open {prefs.groceryStore} shopping options ↗</a></div>}
+              <p className="pricing-disclosure"><b>Price accuracy:</b> These are transparent planning estimates—not live checkout quotes. Taxes, substitutions, memberships, delivery, service fees, tips, regional pricing, and product markup are not included unless shown by the retailer. Store websites provide the final current price.</p>
             </div>}
           </section>}
           <div className="meal-foot">
