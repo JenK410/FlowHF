@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
 
 type Screen =
   "home" | "builder" | "subscribe" | "plan" | "meals" | "workout" | "progress" | "profile";
@@ -383,12 +385,27 @@ export default function FlowFitness() {
   const [data, setData] = useState<Saved>(cleanInitial);
   const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
   useEffect(() => {
-    const s = localStorage.getItem("flow-fitness");
-    let hasSavedProfile = false;
-    if (s)
-      try {
-        const saved = JSON.parse(s) as Saved;
+    void (async () => {
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+      const user = session?.user || null;
+      setAuthUser(user);
+      let saved: Saved | null = null;
+      if (user && supabase) {
+        const remote = await supabase.from("flowhf_user_state").select("state").eq("user_id", user.id).maybeSingle();
+        saved = remote.data?.state as Saved | null;
+        if (!saved) {
+          const cached = localStorage.getItem(`flowhf:user:${user.id}`);
+          if (cached) try { saved = JSON.parse(cached) as Saved; } catch {}
+        }
+      } else {
+        const guestSaved = localStorage.getItem("flowhf:guest") || localStorage.getItem("flow-fitness");
+        if (guestSaved) try { saved = JSON.parse(guestSaved) as Saved; } catch {}
+        if (saved?.accountCreated) saved = {...saved, accountCreated:false, accountEmail:undefined, profileId:newPrivateId("guest")};
+      }
+      let hasSavedProfile = false;
+      if (saved) {
         const wasBundledDemo =
           saved.goal === demoInitial.goal &&
           saved.completed === demoInitial.completed &&
@@ -396,16 +413,17 @@ export default function FlowFitness() {
         const hasCreatedData = !!(saved.accountCreated || saved.onboarded || saved.name || saved.goal?.trim() || saved.mealPrefs || saved.checkins?.length || saved.completed);
         if (!wasBundledDemo && hasCreatedData) {
           hasSavedProfile = true;
-          setData(saved);
+          setData(user ? {...saved,accountCreated:true,accountEmail:user.email,name:saved.name||String(user.user_metadata?.display_name||"")} : saved);
           setStarted(!!(saved.onboarded || saved.accountCreated));
         }
-      } catch {}
-    const route = history.state?.flowScreen as Screen | "welcome" | undefined;
-    if (hasSavedProfile && route && route !== "welcome") {
-      setScreen(route);
-      setStarted(true);
-    } else history.replaceState({ flowScreen: hasSavedProfile ? "home" : "welcome" }, "");
-    setLoaded(true);
+      }
+      const route = history.state?.flowScreen as Screen | "welcome" | undefined;
+      if (hasSavedProfile && route && route !== "welcome") {
+        setScreen(route);
+        setStarted(true);
+      } else history.replaceState({ flowScreen: hasSavedProfile ? "home" : "welcome" }, "");
+      setLoaded(true);
+    })();
   }, []);
   useEffect(() => {
     const back = (e: PopStateEvent) => {
@@ -424,9 +442,15 @@ export default function FlowFitness() {
   }, []);
   useEffect(() => {
     const hasCreatedData = !!(data.accountCreated || data.onboarded || data.name || data.goal.trim() || data.mealPrefs || data.checkins.length || data.completed);
-    if (loaded && started && hasCreatedData)
-      localStorage.setItem("flow-fitness", JSON.stringify(data));
-  }, [data, loaded, started]);
+    if (!loaded || !started || !hasCreatedData) return;
+    if (authUser && supabase) {
+      const owned = {...data,accountCreated:true,accountEmail:authUser.email,profileId:authUser.id};
+      localStorage.setItem(`flowhf:user:${authUser.id}`, JSON.stringify(owned));
+      const timer=setTimeout(()=>void supabase.from("flowhf_user_state").upsert({user_id:authUser.id,state:owned,updated_at:new Date().toISOString()}),450);
+      return ()=>clearTimeout(timer);
+    }
+    localStorage.setItem("flowhf:guest", JSON.stringify({...data,accountCreated:false,accountEmail:undefined}));
+  }, [data, loaded, started, authUser]);
   useEffect(() => {
     const lockedScreens: Screen[] = ["home", "plan", "meals", "workout", "progress"];
     if (loaded && data.resultsGenerated && !hasActiveSubscription(data) && lockedScreens.includes(screen)) {
@@ -443,11 +467,26 @@ export default function FlowFitness() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const clearData = () => {
-    localStorage.removeItem("flow-fitness");
+    const storageKey=authUser?`flowhf:user:${authUser.id}`:"flowhf:guest";
+    localStorage.removeItem(storageKey);
+    if(authUser&&supabase) void supabase.from("flowhf_user_state").delete().eq("user_id",authUser.id);
     setData(cleanInitial);
     setStarted(false);
     history.pushState({ flowScreen: "welcome" }, "");
     setScreen("home");
+  };
+  const authenticated=async(user:User,isNew:boolean)=>{
+    setAuthUser(user);
+    let next:Saved|null=null;
+    if(!isNew&&supabase){
+      const remote=await supabase.from("flowhf_user_state").select("state").eq("user_id",user.id).maybeSingle();
+      next=remote.data?.state as Saved|null;
+    }
+    next=next||{...(isNew&&started?data:cleanInitial),name:(isNew&&data.name)||String(user.user_metadata?.display_name||""),accountEmail:user.email,accountCreated:true,profileId:user.id,sessionId:newPrivateId("session")};
+    setData(next);
+    setStarted(true);
+    history.pushState({flowScreen:next.onboarded?"home":"builder"},"");
+    setScreen(next.onboarded?"home":"builder");
   };
   if (!loaded) return null;
   if (!started)
@@ -459,12 +498,7 @@ export default function FlowFitness() {
           history.pushState({ flowScreen: "builder" }, "");
           setScreen("builder");
         }}
-        account={(name,email) => {
-          setData({...cleanInitial,name,accountEmail:email,accountCreated:true,profileId:newPrivateId("profile"),sessionId:newPrivateId("session")});
-          setStarted(true);
-          history.pushState({ flowScreen: "builder" }, "");
-          setScreen("builder");
-        }}
+        onAuthenticated={authenticated}
         demo={() => {
           setData(demoInitial);
           setStarted(true);
@@ -531,7 +565,7 @@ export default function FlowFitness() {
         )}{" "}
         {screen === "progress" && <Progress data={data} setData={setData} />}{" "}
         {screen === "profile" && (
-          <Profile data={data} setData={setData} clearData={clearData} />
+            <Profile data={data} setData={setData} clearData={clearData} authUser={authUser} onAuthenticated={authenticated} onSignOut={async()=>{if(supabase)await supabase.auth.signOut();setAuthUser(null);setData(cleanInitial);setStarted(false);history.pushState({flowScreen:"welcome"},"");setScreen("home")}} />
         )}
       </main>
       <nav className="mobile-nav">
@@ -556,24 +590,8 @@ export default function FlowFitness() {
   );
 }
 
-function Welcome({ start, account, demo }: { start: () => void; account: (name:string,email:string) => void; demo: () => void }) {
+function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthenticated:(user:User,isNew:boolean)=>void; demo: () => void }) {
   const [showAccount,setShowAccount]=useState(false);
-  const [accountName,setAccountName]=useState("");
-  const [accountEmail,setAccountEmail]=useState("");
-  const [password,setPassword]=useState("");
-  const [confirmPassword,setConfirmPassword]=useState("");
-  const [acceptedTerms,setAcceptedTerms]=useState(false);
-  const [accountError,setAccountError]=useState("");
-  const createAccount=(e:FormEvent)=>{
-    e.preventDefault();
-    if(!accountName.trim()) return setAccountError("Enter your name.");
-    if(!/^\S+@\S+\.\S+$/.test(accountEmail)) return setAccountError("Enter a valid email address.");
-    if(password.length<8) return setAccountError("Create a password with at least 8 characters.");
-    if(password!==confirmPassword) return setAccountError("Passwords do not match.");
-    if(!acceptedTerms) return setAccountError("Accept the Terms and Privacy Notice to continue.");
-    setAccountError("");
-    account(accountName.trim(),accountEmail.trim());
-  };
   return (
     <main className="welcome-screen">
       <nav>
@@ -620,9 +638,56 @@ function Welcome({ start, account, demo }: { start: () => void; account: (name:s
       <footer>
         Move. Nourish. Grow. Flow. &nbsp;·&nbsp; No account required.
       </footer>
-      {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><span className="eyebrow">YOUR FLOW, SAVED</span><h2 id="create-account-title">Create your account</h2><p>Save the information you choose to enter and continue directly into your personalized setup.</p><form onSubmit={createAccount}><label>Full name<input autoFocus autoComplete="name" value={accountName} onChange={e=>setAccountName(e.target.value)} placeholder="Your name"/></label><label>Email address<input type="email" autoComplete="email" value={accountEmail} onChange={e=>setAccountEmail(e.target.value)} placeholder="you@example.com"/></label><div className="account-passwords"><label>Password<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label></div><label className="account-terms"><input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)}/><span>I agree to the Terms and Privacy Notice.</span></label>{accountError&&<p className="account-error" role="alert">{accountError}</p>}<button className="primary account-submit" type="submit">Create account &amp; build my Flow →</button><small>Your password is used to validate this form and is never stored in browser data. Secure cross-device account authentication will require the connected account service.</small></form></section></div>}
+      {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><AuthPanel onAuthenticated={onAuthenticated}/></section></div>}
     </main>
   );
+}
+
+function AuthPanel({onAuthenticated}:{onAuthenticated:(user:User,isNew:boolean)=>void}) {
+  const [mode,setMode]=useState<"signup"|"signin">("signup");
+  const [name,setName]=useState("");
+  const [email,setEmail]=useState("");
+  const [password,setPassword]=useState("");
+  const [confirm,setConfirm]=useState("");
+  const [accepted,setAccepted]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const submit=async(e:FormEvent)=>{
+    e.preventDefault();setMessage("");
+    if(!supabase)return setMessage("Account service is temporarily unavailable.");
+    if(!/^\S+@\S+\.\S+$/.test(email))return setMessage("Enter a valid email address.");
+    if(password.length<8)return setMessage("Use at least 8 characters for your password.");
+    if(mode==="signup"&&!name.trim())return setMessage("Enter your name.");
+    if(mode==="signup"&&password!==confirm)return setMessage("Passwords do not match.");
+    if(mode==="signup"&&!accepted)return setMessage("Accept the Terms and Privacy Notice to continue.");
+    setBusy(true);
+    if(mode==="signup"){
+      const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:"https://flowhf.com",data:{display_name:name.trim()}}});
+      if(error)setMessage(error.message);
+      else if(data.session&&data.user)onAuthenticated(data.user,true);
+      else setMessage("Check your email to verify your FlowHF account. Your answers on this device will stay here until you sign in.");
+    }else{
+      const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+      if(error)setMessage(error.message);
+      else if(data.user)onAuthenticated(data.user,false);
+    }
+    setBusy(false);
+  };
+  return <>
+    <span className="eyebrow">YOUR FLOW, SAVED</span>
+    <h2 id="create-account-title">{mode==="signup"?"Create your account":"Welcome back"}</h2>
+    <p>{mode==="signup"?"Save your plans securely and use FlowHF across your devices.":"Sign in to load only the plans and progress connected to your account."}</p>
+    <div className="auth-tabs"><button className={mode==="signup"?"selected":""} onClick={()=>{setMode("signup");setMessage("")}}>Create account</button><button className={mode==="signin"?"selected":""} onClick={()=>{setMode("signin");setMessage("")}}>Sign in</button></div>
+    <form onSubmit={submit}>
+      {mode==="signup"&&<label>Full name<input autoFocus autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></label>}
+      <label>Email address<input autoFocus={mode==="signin"} type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
+      <label>Password<input type="password" autoComplete={mode==="signup"?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+      {mode==="signup"&&<><label>Confirm password<input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter it again"/></label><label className="account-terms"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>I agree to the Terms and Privacy Notice.</span></label></>}
+      {message&&<p className="account-error auth-message" role="status">{message}</p>}
+      <button className="primary account-submit" disabled={busy} type="submit">{busy?"Please wait…":mode==="signup"?"Create account & build my Flow →":"Sign in securely →"}</button>
+      <small>FlowHF uses secure email verification. Your password is handled by the authentication service and is never stored in FlowHF browser data.</small>
+    </form>
+  </>;
 }
 
 function Header({
@@ -1140,7 +1205,8 @@ function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>v
   const verify=async()=>{
     setLoading(true);setMessage("Checking your membership…");
     try{
-      const response=await fetch("/api/billing/entitlement",{cache:"no-store"});
+      const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;
+      const response=await fetch("/api/billing/entitlement",{cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});
       const result=await response.json() as {active?:boolean;status?:Saved["subscriptionStatus"]};
       if(result.active){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});go("plan");return}
       setMessage("We have not received an active subscription yet. If you just paid, wait a few seconds and check again.");
@@ -1151,8 +1217,10 @@ function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>v
   const checkout=async()=>{
     setLoading(true);setMessage("");
     try{
-      const response=await fetch("/api/billing/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:data.accountEmail})});
-      const result=await response.json() as {url?:string;error?:string};
+      const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;
+      const response=await fetch("/api/billing/checkout",{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({email:data.accountEmail})});
+      const result=await response.json() as {url?:string;error?:string;ownerAccess?:boolean};
+      if(result.ownerAccess){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});go("plan");return}
       if(!response.ok||!result.url)throw new Error(result.error||"Checkout could not be started.");
       location.assign(result.url);
     }catch(error){setMessage(error instanceof Error?error.message:"Checkout could not be started.");setLoading(false)}
@@ -2278,15 +2346,20 @@ function Profile({
   data,
   setData,
   clearData,
+  authUser,
+  onAuthenticated,
+  onSignOut,
 }: {
   data: Saved;
   setData: (d: Saved) => void;
   clearData: () => void;
+  authUser: User | null;
+  onAuthenticated:(user:User,isNew:boolean)=>void;
+  onSignOut:()=>void;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(data.name || "");
   const [accountOpen, setAccountOpen] = useState(false);
-  const [email, setEmail] = useState(data.accountEmail || "");
   const [resetOpen, setResetOpen] = useState(false);
   const [resetText, setResetText] = useState("");
   const save = () => {
@@ -2318,43 +2391,20 @@ function Profile({
       <section className="account-card">
         <div>
           <span className="eyebrow">YOUR DATA</span>
-          <h3>{data.accountCreated ? "Account details" : "Use Flow your way"}</h3>
+          <h3>{authUser ? "Account details" : "Use Flow your way"}</h3>
           <p>
-            {data.accountCreated
-              ? `Signed in as ${data.accountEmail}. Your information also remains saved on this device.`
+            {authUser
+              ? `Signed in as ${authUser.email}. Your plans and progress sync privately across your devices.`
               : "No account is required. Your plan, meals, check-ins, and progress are remembered privately on this device."}
           </p>
         </div>
         <button className="secondary" onClick={() => setAccountOpen((value) => !value)}>
-          {data.accountCreated ? "Manage account" : "Create an optional account"}
+          {authUser ? "Manage account" : "Create account or sign in"}
         </button>
       </section>
       {accountOpen && (
         <section className="profile-editor account-editor">
-          <h3>{data.accountCreated ? "Manage account" : "Create your Flow account"}</h3>
-          <p>Accounts are optional. This prototype keeps your information on this device; secure cross-device syncing can be connected when the account service launches.</p>
-          <label>
-            Email address
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-            />
-          </label>
-          <div>
-            <button className="secondary" onClick={() => setAccountOpen(false)}>Cancel</button>
-            <button
-              className="primary"
-              disabled={!/^\S+@\S+\.\S+$/.test(email)}
-              onClick={() => {
-                setData({ ...data, accountEmail: email.trim(), accountCreated: true });
-                setAccountOpen(false);
-              }}
-            >
-              {data.accountCreated ? "Save account" : "Create account"}
-            </button>
-          </div>
+          {authUser?<><h3>Secure FlowHF account</h3><p>Your verified account is <b>{authUser.email}</b>. Data from other guests or accounts is never loaded into this account.</p><div><button className="secondary" onClick={() => setAccountOpen(false)}>Close</button><button className="danger-soft" onClick={onSignOut}>Sign out</button></div></>:<AuthPanel onAuthenticated={onAuthenticated}/>}
         </section>
       )}
       {editing && (
