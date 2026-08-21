@@ -84,6 +84,11 @@ type Saved = {
   privacyConsent?: boolean;
 };
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 const demoPlan: Workout[] = [
   {
     title: "Right Hip + Back Flow",
@@ -386,6 +391,23 @@ export default function FlowFitness() {
   const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [installPrompt,setInstallPrompt]=useState<InstallPromptEvent|null>(null);
+  const [showInstallHelp,setShowInstallHelp]=useState(false);
+  const [isStandalone,setIsStandalone]=useState(false);
+  useEffect(()=>{
+    setIsStandalone(matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & {standalone?:boolean}).standalone));
+    const register=()=>void navigator.serviceWorker?.register("/sw.js");
+    if("serviceWorker" in navigator)register();
+    const ready=(event:Event)=>{event.preventDefault();setInstallPrompt(event as InstallPromptEvent)};
+    addEventListener("beforeinstallprompt",ready);
+    const installed=()=>{setIsStandalone(true);setInstallPrompt(null);setShowInstallHelp(false)};
+    addEventListener("appinstalled",installed);
+    return()=>{removeEventListener("beforeinstallprompt",ready);removeEventListener("appinstalled",installed)};
+  },[]);
+  const installApp=async()=>{
+    if(installPrompt){await installPrompt.prompt();const choice=await installPrompt.userChoice;if(choice.outcome==="accepted")setInstallPrompt(null);return}
+    setShowInstallHelp(true);
+  };
   useEffect(() => {
     void (async () => {
       const session = supabase ? (await supabase.auth.getSession()).data.session : null;
@@ -532,6 +554,7 @@ export default function FlowFitness() {
           <b>Move with your body.</b>
           <p>Your plan adapts as you grow.</p>
         </div>
+        {!isStandalone&&<button className="install-app-button" onClick={installApp}><span>＋</span><b>Install FlowHF app</b></button>}
         <button className="profile-mini" onClick={() => go("profile")}>
           <span className="avatar">{data.name?.slice(0,2).toUpperCase()||"G"}</span>
           <span>
@@ -586,6 +609,8 @@ export default function FlowFitness() {
             </button>
           ))}
       </nav>
+      {!isStandalone&&<button className="mobile-install" onClick={installApp} aria-label="Install FlowHF app">＋</button>}
+      {showInstallHelp&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowInstallHelp(false)}}><section className="account-modal install-help" role="dialog" aria-modal="true" aria-labelledby="install-title"><button className="account-modal-close" aria-label="Close install instructions" onClick={()=>setShowInstallHelp(false)}>×</button><span className="eyebrow">FLOWHF ON YOUR PHONE</span><h2 id="install-title">Add FlowHF to your Home Screen</h2><div className="install-platform"><b>On iPhone or iPad</b><p>Open FlowHF in Safari, tap the Share button <span>□↑</span>, choose <b>Add to Home Screen</b>, then tap Add.</p></div><div className="install-platform"><b>On Android</b><p>Open the browser menu <span>⋮</span>, choose <b>Install app</b> or <b>Add to Home screen</b>, then confirm.</p></div><p className="install-note">Once installed, FlowHF opens in its own full-screen app window and automatically fits your phone or tablet.</p></section></div>}
     </div>
   );
 }
