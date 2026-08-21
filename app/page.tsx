@@ -2057,8 +2057,45 @@ function Meals({
   const recipeFor = (meal: string) => {
     const used = pantryItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
     const ingredients = used.length ? used : pantryItems.slice(0, Math.min(3, pantryItems.length));
-    const method = /sheet-pan|roasted|oven-baked/i.test(meal) ? "Heat the oven to 400°F. Arrange the ingredients in an even layer and cook until safely done and browned." : /slow-simmered/i.test(meal) ? "Combine the listed ingredients in a covered pot with only enough water to prevent sticking. Simmer gently until safely cooked and tender." : /bowl|plate/i.test(meal) ? "Cook each listed ingredient using your preferred safe method, then portion them together in a bowl or plate." : "Warm a skillet over medium heat. Cook the listed ingredients in order from longest-cooking to quickest, stirring until safely done.";
-    return {ingredients, method};
+    const amountFor=(item:string)=>{
+      if(/chicken|turkey|beef|pork|fish|salmon|tuna|tofu|shrimp/i.test(item))return `4 oz ${item}`;
+      if(/egg/i.test(item))return `2 ${item}`;
+      if(/rice|pasta|oat|quinoa|potato|noodle|couscous/i.test(item))return `¾ cup cooked ${item}`;
+      if(/yogurt|cottage cheese|beans|lentil/i.test(item))return `¾ cup ${item}`;
+      if(/cheese/i.test(item))return `1 oz ${item}`;
+      if(/sauce|ranch|barbecue|pesto|salsa|oil/i.test(item))return `1 tablespoon ${item}`;
+      if(/fruit|berries|apple|banana|mango|peach|grape/i.test(item))return `1 cup ${item}`;
+      return `1 cup chopped ${item}`;
+    };
+    const oven=/sheet-pan|roasted|oven-baked/i.test(meal);
+    const simmer=/slow-simmered|soup/i.test(meal);
+    const bowl=/bowl|plate/i.test(meal);
+    const prepMinutes=ingredients.length>1?10:5;
+    const cookMinutes=oven?25:simmer?30:bowl?15:18;
+    const instructions=oven?[
+      "Heat the oven to 400°F. Line a sheet pan or lightly coat it with cooking spray if that is in your kitchen.",
+      "Cut the listed ingredients into even pieces. Place the longest-cooking ingredient on the pan first.",
+      "Add the remaining ingredients, spread everything into one layer, and use only the seasonings you selected.",
+      "Roast until browned and safely cooked, turning once halfway through. Rest 3 minutes before serving.",
+    ]:simmer?[
+      "Chop the listed ingredients into bite-size pieces.",
+      "Add the longest-cooking ingredient to a saucepan with ½ cup water or broth only if it is in your kitchen.",
+      "Cover and simmer gently, adding the remaining ingredients from firmest to softest.",
+      "Cook until tender and safely done. Uncover for the final 3–5 minutes if you want it thicker.",
+    ]:bowl?[
+      "Prepare each listed ingredient separately using the safe cooking method you prefer.",
+      "Measure the cooked ingredients into a bowl or onto a plate.",
+      "Add only confirmed sauces or seasonings, starting with a small amount.",
+      "Taste, adjust, and serve warm or chilled according to your texture preference.",
+    ]:[
+      "Cut the listed ingredients into even, bite-size pieces.",
+      "Warm a skillet over medium heat. Add the ingredient that takes longest to cook.",
+      "Add the remaining ingredients one at a time, stirring between additions so everything cooks evenly.",
+      "Cook until tender, browned, and safely done. Remove from heat and rest 2 minutes before serving.",
+    ];
+    const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|fish|egg|tofu|yogurt|beans/i.test(item))?26:14;
+    const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
+    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,caloriesEstimate,proteinEstimate};
   };
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
@@ -2319,8 +2356,9 @@ function Meals({
                 <div className="meal-list">
                   {meals
                     .slice(0, prefs.mealsPerDay === 3 ? 3 : 4)
-                    .map((meal, j) => (
-                      <div key={meal}>
+                    .map((meal, j) => {
+                      const recipe=recipeFor(meal);
+                      return <div key={meal}>
                         <span>
                           {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
                         </span>
@@ -2336,11 +2374,18 @@ function Meals({
                         </small>
                         <details className="meal-recipe">
                           <summary>View full recipe</summary>
-                          <div><b>Use</b><p>{recipeFor(meal).ingredients.length?recipeFor(meal).ingredients.map(item=>`1 serving ${item}`).join(" · "):"Add ingredients under What’s in your kitchen to build this recipe."}</p><b>Cook</b><p>{recipeFor(meal).method}</p><b>Flavor</b><p>{prefs.seasons===false&&!prefs.learnSpices?"Keep it plain, or choose the seasoning lesson in your preferences.":prefs.learnSpices?"Start with ¼ tsp garlic powder, ¼ tsp smoked paprika, and a pinch of pepper per serving when those seasonings are in your confirmed kitchen list.":"Use only seasonings from your confirmed kitchen list, tasting gradually as you cook."}</p></div>
+                          <div className="full-recipe">
+                            <header><div><span>MAKES</span><b>1 serving</b></div><div><span>PREP</span><b>{recipe.prepMinutes} min</b></div><div><span>COOK</span><b>{recipe.cookMinutes} min</b></div></header>
+                            <section><b>Ingredients with quantities</b>{recipe.ingredients.length?<ul>{recipe.ingredients.map(item=><li key={item}>{item}</li>)}</ul>:<p>Add ingredients under “What’s in your kitchen?” so Flow can build a complete pantry-based recipe without inventing foods.</p>}</section>
+                            {recipe.ingredients.length>0&&<section><b>Step-by-step instructions</b><ol>{recipe.instructions.map((step,index)=><li key={step}><span>{index+1}</span>{step}</li>)}</ol></section>}
+                            <section><b>Flavor it your way</b><p>{prefs.seasons===false&&!prefs.learnSpices?"Keep it plain, or choose the seasoning lesson in your preferences.":prefs.learnSpices?"If these spices are in your confirmed kitchen: use ¼ tsp garlic powder, ¼ tsp smoked paprika, and a pinch each of salt and pepper per serving. Taste before adding more.":"Use only seasonings from your confirmed kitchen list, tasting gradually as you cook."}</p></section>
+                            <footer><div><span>EST. CALORIES</span><b>{recipe.caloriesEstimate}</b></div><div><span>EST. PROTEIN</span><b>{recipe.proteinEstimate}g</b></div></footer>
+                            <small>Nutrition is an estimate and varies by brand, exact quantity, and cooking method. Cook meat, poultry, seafood, and eggs to safe temperatures.</small>
+                          </div>
                         </details>
                         <button aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻</button>
                       </div>
-                    ))}
+                    })}
                 </div>
               </article>
             ))}
