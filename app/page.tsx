@@ -814,6 +814,7 @@ function Builder({
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
   const [bodyMedia, setBodyMedia] = useState<{url:string;type:string;name:string}[]>([]);
+  const [onboardingKitchenPhotos,setOnboardingKitchenPhotos]=useState<{url:string;name:string}[]>([]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const mealDraft = draft.mealPrefs || defaultMeals;
   const updateMeal = (changes: Partial<MealPrefs>) => setDraft({ ...draft, mealPrefs: { ...mealDraft, ...changes } });
@@ -1007,6 +1008,11 @@ function Builder({
         )}
         {step === 16 && (
           <div>
+            <section className="kitchen-photo-review onboarding-kitchen-photos">
+              <div><b>Photograph your fridge, freezer, and pantry</b><small>Take new pictures or upload existing ones. Preview each photo, then confirm the visible ingredients so Flow does not add incorrect foods.</small></div>
+              <label className="kitchen-photo-upload"><input type="file" accept="image/*" multiple capture="environment" onChange={e=>{const files=Array.from(e.target.files||[]);setOnboardingKitchenPhotos(old=>[...old,...files.map(file=>({url:URL.createObjectURL(file),name:file.name}))])}}/><span>＋ Take or upload kitchen photos</span></label>
+              {onboardingKitchenPhotos.length>0&&<><div className="kitchen-photo-grid">{onboardingKitchenPhotos.map((photo,index)=><figure key={photo.url}><img src={photo.url} alt={`Fridge, freezer, or pantry reference ${index+1}`}/><button aria-label={`Remove ${photo.name}`} onClick={()=>setOnboardingKitchenPhotos(items=>items.filter((_,i)=>i!==index))}>×</button></figure>)}</div><p className="photo-confirm-note"><b>Photos added.</b> Confirm every visible ingredient Flow may use in the field below.</p></>}
+            </section>
             <label className="field-label">Ingredients you already have</label>
             <textarea rows={7} value={mealDraft.pantry || ""} onChange={(e) => updateMeal({ pantry: e.target.value })} placeholder="Frozen ground turkey, rice, eggs, canned beans, seasonings…" />
             <p className="helper">Your meal plan will use these first. Flow can build a separate grocery list for anything missing.</p>
