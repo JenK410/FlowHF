@@ -1926,6 +1926,72 @@ main {
   font-size: 24px;
 }
 
+.macro-goal-controls input,
+.custom-macros input {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 7px;
+  padding: 10px 12px;
+  border: 1px solid #d5e0dc;
+  border-radius: 9px;
+  color: var(--ink);
+  background: #fff;
+}
+
+.custom-macros {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 12px;
+  margin-top: 15px;
+}
+
+.custom-macros label {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.nutrition-note,
+.goal-date-summary {
+  margin-top: 15px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #eef8f4;
+}
+
+.nutrition-note b,
+.nutrition-note p,
+.goal-date-summary span,
+.goal-date-summary b,
+.goal-date-summary p,
+.goal-date-summary small {
+  display: block;
+}
+
+.nutrition-note p,
+.goal-date-summary p,
+.goal-date-summary small {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.goal-date-summary span {
+  color: #568e7d;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.goal-date-summary b {
+  margin-top: 5px;
+  font: 600 23px "Cormorant Garamond",Georgia,serif;
+}
+
+.goal-date-summary.careful {
+  background: #fff5e9;
+}
+
 .meal-recipe b {
   margin-top: 8px;
   font-size: 9px;
@@ -1971,6 +2037,10 @@ main {
   }
 
   .account-passwords {
+    grid-template-columns: 1fr;
+  }
+
+  .custom-macros {
     grid-template-columns: 1fr;
   }
 }

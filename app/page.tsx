@@ -39,6 +39,12 @@ type MealPrefs = {
   weight?: number;
   weightUnit?: "lb" | "kg";
   macroGoal?: "lose" | "maintain" | "gain";
+  macroApproach?: "guided" | "high-protein" | "lower-carb" | "keto" | "custom";
+  goalWeight?: number;
+  targetDate?: string;
+  customProtein?: number;
+  customCarbs?: number;
+  customFat?: number;
   moneySaver?: boolean;
   pantryOnly?: boolean;
   groceryStore?: string;
@@ -817,6 +823,10 @@ function Builder({
   const [onboardingKitchenPhotos,setOnboardingKitchenPhotos]=useState<{url:string;name:string}[]>([]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const mealDraft = draft.mealPrefs || defaultMeals;
+  const builderTargetDays=mealDraft.targetDate?Math.max(0,Math.ceil((new Date(`${mealDraft.targetDate}T12:00:00`).getTime()-Date.now())/86400000)):0;
+  const builderTargetWeeks=builderTargetDays?Math.max(1,Math.ceil(builderTargetDays/7)):0;
+  const builderWeightChange=mealDraft.weight&&mealDraft.goalWeight?Math.abs(mealDraft.weight-mealDraft.goalWeight):0;
+  const builderWeeklyChange=builderWeightChange&&builderTargetWeeks?builderWeightChange/builderTargetWeeks:0;
   const updateMeal = (changes: Partial<MealPrefs>) => setDraft({ ...draft, mealPrefs: { ...mealDraft, ...changes } });
   const toggleMealFood = (food: string) => {
     const liked = mealDraft.likes.includes(food);
@@ -826,15 +836,15 @@ function Builder({
       dislikes: liked ? [...mealDraft.dislikes, food] : disliked ? mealDraft.dislikes.filter((x) => x !== food) : mealDraft.dislikes,
     });
   };
-  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : true;
+  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach : true;
   const next = () =>
-    step < 19
+    step < 20
       ? setStep(step + 1)
       : (setData({ ...draft, plan: generatedPlan, onboarded: true }), go("plan"));
   return (
     <div className="page builder">
       <Header
-        eyebrow={`STEP ${step} OF 19`}
+        eyebrow={`STEP ${step} OF 20`}
         title={
           step >= 6 && step <= 14
             ? `Foods you enjoy · ${foodGroups[step - 6].name}`
@@ -849,13 +859,14 @@ function Builder({
               "What is in your kitchen?",
               "Health, allergies & needs",
               "Shape your meal routine",
+              "Set your nutrition goal",
               "Meet your Flow",
             ][step - 15]
         }
         sub="Simple answers are enough. You can change anything later."
       />
       <div className="stepper">
-        {Array.from({ length: 19 }, (_, index) => index + 1).map((x) => (
+        {Array.from({ length: 20 }, (_, index) => index + 1).map((x) => (
           <i key={x} className={x <= step ? "done" : ""} />
         ))}
       </div>
@@ -1038,6 +1049,15 @@ function Builder({
           </div>
         )}
         {step === 19 && (
+          <div className="onboarding-macro-goals">
+            <Choice title="Body goal" options={["Lose weight gradually", "Maintain", "Build muscle"]} value={mealDraft.macroGoal==="lose"?"Lose weight gradually":mealDraft.macroGoal==="maintain"?"Maintain":mealDraft.macroGoal==="gain"?"Build muscle":""} set={value=>updateMeal({macroGoal:value==="Lose weight gradually"?"lose":value==="Build muscle"?"gain":"maintain"})}/>
+            <Choice title="Meal and macro approach" options={["Let Flow guide me", "Higher protein", "Lower carbohydrate", "Keto-style", "Enter my own macros"]} value={mealDraft.macroApproach==="guided"?"Let Flow guide me":mealDraft.macroApproach==="high-protein"?"Higher protein":mealDraft.macroApproach==="lower-carb"?"Lower carbohydrate":mealDraft.macroApproach==="keto"?"Keto-style":mealDraft.macroApproach==="custom"?"Enter my own macros":""} set={value=>updateMeal({macroApproach:value==="Higher protein"?"high-protein":value==="Lower carbohydrate"?"lower-carb":value==="Keto-style"?"keto":value==="Enter my own macros"?"custom":"guided"})}/>
+            <div className="meal-controls macro-goal-controls"><label>Current weight<div className="weight-input"><input type="number" min="1" value={mealDraft.weight||""} onChange={e=>updateMeal({weight:+e.target.value||undefined})}/><select value={mealDraft.weightUnit||""} onChange={e=>updateMeal({weightUnit:(e.target.value||undefined) as "lb"|"kg"|undefined})}><option value="" disabled>Unit</option><option>lb</option><option>kg</option></select></div></label><label>Goal weight<input type="number" min="1" value={mealDraft.goalWeight||""} onChange={e=>updateMeal({goalWeight:+e.target.value||undefined})}/></label><label>Goal date<input type="date" min={new Date().toISOString().slice(0,10)} value={mealDraft.targetDate||""} onChange={e=>updateMeal({targetDate:e.target.value||undefined})}/></label></div>
+            {mealDraft.macroApproach==="custom"&&<div className="custom-macros"><label>Protein (g)<input type="number" min="0" value={mealDraft.customProtein||""} onChange={e=>updateMeal({customProtein:+e.target.value||undefined})}/></label><label>Carbs (g)<input type="number" min="0" value={mealDraft.customCarbs||""} onChange={e=>updateMeal({customCarbs:+e.target.value||undefined})}/></label><label>Fat (g)<input type="number" min="0" value={mealDraft.customFat||""} onChange={e=>updateMeal({customFat:+e.target.value||undefined})}/></label></div>}
+            {builderTargetDays>0&&<div className="goal-date-summary"><span>YOUR GOAL TIMELINE</span><b>{builderTargetDays} days · {builderTargetWeeks} weeks</b><p>{builderWeightChange?`${builderWeightChange.toFixed(1)} ${mealDraft.weightUnit||"lb"} total · about ${builderWeeklyChange.toFixed(2)} ${mealDraft.weightUnit||"lb"} per week implied.`:"Add current and goal weight to see the pace."}</p></div>}
+          </div>
+        )}
+        {step === 20 && (
           <div className="meet-flow">
             <span className="big-check">✓</span>
             <h2>Your movement and meal Flow is ready</h2>
@@ -1054,7 +1074,7 @@ function Builder({
             ← Back
           </button>
           <button className="primary" disabled={!canContinue} onClick={next}>
-            {step === 19 ? "See my plans" : "Continue"} →
+            {step === 20 ? "See my plans" : "Continue"} →
           </button>
         </div>
       </div>
@@ -1761,6 +1781,7 @@ const defaultMeals: MealPrefs = {
   learnSpices: false,
   weightUnit: undefined,
   macroGoal: undefined,
+  macroApproach: undefined,
   moneySaver: false,
   pantryOnly: true,
   groceryStore: "",
@@ -1815,6 +1836,12 @@ function Meals({
   const proteinRange = weightKg
     ? `${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.4 : 1.2))}–${Math.round(weightKg * (prefs.macroGoal === "gain" ? 1.8 : 1.6))}g`
     : "Add your weight for a starting range";
+  const targetDays = prefs.targetDate ? Math.max(0, Math.ceil((new Date(`${prefs.targetDate}T12:00:00`).getTime()-Date.now())/86400000)) : 0;
+  const targetWeeks = targetDays ? Math.max(1, Math.ceil(targetDays/7)) : 0;
+  const weightChange = prefs.weight && prefs.goalWeight ? Math.abs(prefs.weight-prefs.goalWeight) : 0;
+  const weeklyChange = weightChange && targetWeeks ? weightChange/targetWeeks : 0;
+  const weightUnitLabel = prefs.weightUnit || "lb";
+  const paceNeedsCare = weeklyChange > (prefs.weightUnit === "kg" ? .9 : 2);
   const pantryLead = pantryItems.length ? pantryItems : [protein, starch, veg];
   const dayTemplates = [
     [`Creamy ${fruit} overnight oats`, `${pantryLead[0]} & ${pantryLead[1] || starch} power bowl`, `Sheet-pan ${pantryLead[0]} with ${pantryLead[2] || veg}`, "Greek yogurt + fruit"],
@@ -1824,6 +1851,15 @@ function Meals({
     [`${fruit} yogurt crunch`, `${pantryLead[2] || veg} and ${protein} soup`, `Grandma Flow ${protein} meatloaf plate`, "Seasoned popcorn + yogurt"],
     [`Protein oatmeal with ${fruit}`, `${pantryLead[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
     [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
+  ];
+  const ketoTemplates = [
+    [`${protein} and egg breakfast skillet`, `${protein} lettuce-style bowl with ${veg}`, `Sheet-pan ${protein} and ${veg}`, "Cheese and cucumber snack"],
+    ["Egg and cheese breakfast plate", `${protein} and ${veg} chopped bowl`, `Creamy ${protein} and ${veg} skillet`, "Greek yogurt portion"],
+    [`${protein} breakfast scramble`, `${protein} stuffed ${veg} plate`, `Roasted ${protein} with ${veg}`, "Cheese roll-ups"],
+    ["Savory egg breakfast bowl", `${protein} and crunchy ${veg} plate`, `${protein} taco-style lettuce bowl`, "Cottage cheese portion"],
+    ["Egg and vegetable skillet", `${protein} and ${veg} soup`, `Grandma Flow ${protein} meatloaf with ${veg}`, "Greek yogurt dip and vegetables"],
+    [`Protein-forward ${protein} breakfast`, `${protein} loaded ${veg} bowl`, `One-pan ${protein} and ${veg}`, "Egg and cheese snack"],
+    [`Egg and ${veg} breakfast`, `${protein} use-it-up salad`, `Slow-simmered ${protein} and ${veg}`, "Cheese and vegetables"],
   ];
   const pantryMeal = (index: number) => pantryItems[(index + planVersion) % pantryItems.length];
   const pantryDish = (day: number, meal: number) => {
@@ -1848,9 +1884,10 @@ function Meals({
   };
   const pantryOnlyDays = pantryItems.length ? Array.from({length: 7}, (_, day) =>
     Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => pantryDish(day, meal))) : [];
-  const expandedDays = planVersion % 2 ? [...dayTemplates.slice(3), ...dayTemplates.slice(0, 3)] : dayTemplates;
+  const selectedTemplates = prefs.macroApproach==="keto" ? ketoTemplates : dayTemplates;
+  const expandedDays = planVersion % 2 ? [...selectedTemplates.slice(3), ...selectedTemplates.slice(0, 3)] : selectedTemplates;
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
-  const staples = [protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
+  const staples = prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
   const groceryItems = staples.filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const estimatedTotal = Math.round(groceryItems.length * (prefs.moneySaver ? 2.35 : 3.4) * 100) / 100;
   const recipeFor = (meal: string) => {
@@ -2064,8 +2101,11 @@ function Meals({
               </div>
               </>}
               {setupStep === 6 && <>
-              <div className="meal-controls"><label>Goal<select value={prefs.macroGoal||""} onChange={e=>setPrefs({...prefs,macroGoal:(e.target.value||undefined) as MealPrefs["macroGoal"]})}><option value="" disabled>Choose a goal</option><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Weight for macro guidance<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||""} onChange={e=>setPrefs({...prefs,weightUnit:(e.target.value||undefined) as "lb"|"kg"|undefined})}><option value="" disabled>Unit</option><option>lb</option><option>kg</option></select></div></label></div>
+              <div className="meal-controls macro-goal-controls"><label>Body goal<select value={prefs.macroGoal||""} onChange={e=>setPrefs({...prefs,macroGoal:(e.target.value||undefined) as MealPrefs["macroGoal"]})}><option value="" disabled>Choose a goal</option><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Macro approach<select value={prefs.macroApproach||""} onChange={e=>setPrefs({...prefs,macroApproach:(e.target.value||undefined) as MealPrefs["macroApproach"]})}><option value="" disabled>Choose an approach</option><option value="guided">Let Flow guide me</option><option value="high-protein">Higher protein</option><option value="lower-carb">Lower carbohydrate</option><option value="keto">Keto-style</option><option value="custom">Enter my own macros</option></select></label><label>Current weight<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||""} onChange={e=>setPrefs({...prefs,weightUnit:(e.target.value||undefined) as "lb"|"kg"|undefined})}><option value="" disabled>Unit</option><option>lb</option><option>kg</option></select></div></label><label>Goal weight<input type="number" min="1" placeholder="Optional" value={prefs.goalWeight||""} onChange={e=>setPrefs({...prefs,goalWeight:+e.target.value||undefined})}/></label><label>Goal date<input type="date" min={new Date().toISOString().slice(0,10)} value={prefs.targetDate||""} onChange={e=>setPrefs({...prefs,targetDate:e.target.value||undefined})}/></label></div>
+              {prefs.macroApproach==="custom"&&<div className="custom-macros"><label>Protein (g)<input type="number" min="0" value={prefs.customProtein||""} onChange={e=>setPrefs({...prefs,customProtein:+e.target.value||undefined})}/></label><label>Carbohydrates (g)<input type="number" min="0" value={prefs.customCarbs||""} onChange={e=>setPrefs({...prefs,customCarbs:+e.target.value||undefined})}/></label><label>Fat (g)<input type="number" min="0" value={prefs.customFat||""} onChange={e=>setPrefs({...prefs,customFat:+e.target.value||undefined})}/></label></div>}
               <div className="macro-guide"><span>PROTEIN STARTING RANGE</span><b>{proteinRange}</b><p>There isn’t one universal 100g rule. Flow uses body weight and goal for an educational starting range, then spreads protein across meals. Health conditions, pregnancy, or therapeutic diets should be reviewed with a clinician or dietitian.</p></div>
+              {prefs.macroApproach==="keto"&&<div className="nutrition-note"><b>Keto-style selected</b><p>Flow will emphasize very low-carbohydrate meals built from your approved foods. Keto may require clinical guidance for diabetes medicines, kidney or liver conditions, pregnancy, or a history of disordered eating.</p></div>}
+              {targetDays>0&&<div className={`goal-date-summary ${paceNeedsCare?"careful":""}`}><span>YOUR GOAL TIMELINE</span><b>{targetDays} days · {targetWeeks} weeks</b><p>{weightChange?`${weightChange.toFixed(1)} ${weightUnitLabel} total · about ${weeklyChange.toFixed(2)} ${weightUnitLabel} per week implied by that date.`:"Add current and goal weight to see the weekly pace."}</p>{paceNeedsCare&&<small>That pace may be too aggressive for many people. Flow will not crash-restrict meals; consider a later date and review the goal with a qualified professional.</small>}</div>}
               </>}
               <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
             </div>
