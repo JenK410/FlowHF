@@ -617,6 +617,7 @@ export default function FlowFitness() {
 
 function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthenticated:(user:User,isNew:boolean)=>void; demo: () => void }) {
   const [showAccount,setShowAccount]=useState(false);
+  const [authMode,setAuthMode]=useState<"signup"|"signin">("signup");
   return (
     <main className="welcome-screen">
       <nav>
@@ -653,7 +654,7 @@ function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthen
           <button className="primary" onClick={start}>
             Continue as guest <span>→</span>
           </button>
-          <button className="secondary welcome-account" onClick={()=>setShowAccount(true)}>Create an optional account</button>
+          <div className="welcome-auth-actions"><button className="secondary welcome-account" onClick={()=>{setAuthMode("signup");setShowAccount(true)}}>Create account</button><button className="signin-link" onClick={()=>{setAuthMode("signin");setShowAccount(true)}}>Already have an account? <b>Sign in</b></button></div>
           <button className="demo-button" onClick={demo}>
             Explore a sample plan
           </button>
@@ -663,13 +664,13 @@ function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthen
       <footer>
         Move. Nourish. Grow. Flow. &nbsp;·&nbsp; No account required.
       </footer>
-      {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><AuthPanel onAuthenticated={onAuthenticated}/></section></div>}
+      {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><AuthPanel key={authMode} initialMode={authMode} onAuthenticated={onAuthenticated}/></section></div>}
     </main>
   );
 }
 
-function AuthPanel({onAuthenticated}:{onAuthenticated:(user:User,isNew:boolean)=>void}) {
-  const [mode,setMode]=useState<"signup"|"signin">("signup");
+function AuthPanel({onAuthenticated,initialMode="signup"}:{onAuthenticated:(user:User,isNew:boolean)=>void;initialMode?:"signup"|"signin"}) {
+  const [mode,setMode]=useState<"signup"|"signin">(initialMode);
   const [name,setName]=useState("");
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
