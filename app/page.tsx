@@ -505,6 +505,13 @@ export default function FlowFitness() {
       next=remote.data?.state as Saved|null;
     }
     next=next||{...(isNew&&started?data:cleanInitial),name:(isNew&&data.name)||String(user.user_metadata?.display_name||""),accountEmail:user.email,accountCreated:true,profileId:user.id,sessionId:newPrivateId("session")};
+    if(supabase){
+      const token=(await supabase.auth.getSession()).data.session?.access_token;
+      if(token){
+        const access=await fetch("/api/billing/entitlement",{cache:"no-store",headers:{Authorization:`Bearer ${token}`}}).then(response=>response.json()).catch(()=>null) as {active?:boolean}|null;
+        if(access?.active)next={...next,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()};
+      }
+    }
     setData(next);
     setStarted(true);
     history.pushState({flowScreen:next.onboarded?"home":"builder"},"");
@@ -1239,7 +1246,7 @@ function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>v
     }catch{setMessage("We could not verify the membership right now. Your questionnaire and generated plan remain saved.")}
     finally{setLoading(false)}
   };
-  useEffect(()=>{if(new URLSearchParams(location.search).get("checkout")==="success")void verify()},[]);
+  useEffect(()=>{void verify()},[]);
   const checkout=async()=>{
     setLoading(true);setMessage("");
     try{
