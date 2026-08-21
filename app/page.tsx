@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 type Screen =
   "home" | "builder" | "plan" | "meals" | "workout" | "progress" | "profile";
@@ -429,11 +429,11 @@ export default function FlowFitness() {
           history.pushState({ flowScreen: "builder" }, "");
           setScreen("builder");
         }}
-        account={() => {
-          setData(cleanInitial);
+        account={(name,email) => {
+          setData({...cleanInitial,name,accountEmail:email,accountCreated:true});
           setStarted(true);
-          history.pushState({ flowScreen: "profile" }, "");
-          setScreen("profile");
+          history.pushState({ flowScreen: "builder" }, "");
+          setScreen("builder");
         }}
         demo={() => {
           setData(demoInitial);
@@ -525,7 +525,24 @@ export default function FlowFitness() {
   );
 }
 
-function Welcome({ start, account, demo }: { start: () => void; account: () => void; demo: () => void }) {
+function Welcome({ start, account, demo }: { start: () => void; account: (name:string,email:string) => void; demo: () => void }) {
+  const [showAccount,setShowAccount]=useState(false);
+  const [accountName,setAccountName]=useState("");
+  const [accountEmail,setAccountEmail]=useState("");
+  const [password,setPassword]=useState("");
+  const [confirmPassword,setConfirmPassword]=useState("");
+  const [acceptedTerms,setAcceptedTerms]=useState(false);
+  const [accountError,setAccountError]=useState("");
+  const createAccount=(e:FormEvent)=>{
+    e.preventDefault();
+    if(!accountName.trim()) return setAccountError("Enter your name.");
+    if(!/^\S+@\S+\.\S+$/.test(accountEmail)) return setAccountError("Enter a valid email address.");
+    if(password.length<8) return setAccountError("Create a password with at least 8 characters.");
+    if(password!==confirmPassword) return setAccountError("Passwords do not match.");
+    if(!acceptedTerms) return setAccountError("Accept the Terms and Privacy Notice to continue.");
+    setAccountError("");
+    account(accountName.trim(),accountEmail.trim());
+  };
   return (
     <main className="welcome-screen">
       <nav>
@@ -562,7 +579,7 @@ function Welcome({ start, account, demo }: { start: () => void; account: () => v
           <button className="primary" onClick={start}>
             Continue as guest <span>→</span>
           </button>
-          <button className="secondary welcome-account" onClick={account}>Create an optional account</button>
+          <button className="secondary welcome-account" onClick={()=>setShowAccount(true)}>Create an optional account</button>
           <button className="demo-button" onClick={demo}>
             Explore a sample plan
           </button>
@@ -572,6 +589,7 @@ function Welcome({ start, account, demo }: { start: () => void; account: () => v
       <footer>
         Move. Nourish. Grow. Flow. &nbsp;·&nbsp; No account required.
       </footer>
+      {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><span className="eyebrow">YOUR FLOW, SAVED</span><h2 id="create-account-title">Create your account</h2><p>Save the information you choose to enter and continue directly into your personalized setup.</p><form onSubmit={createAccount}><label>Full name<input autoFocus autoComplete="name" value={accountName} onChange={e=>setAccountName(e.target.value)} placeholder="Your name"/></label><label>Email address<input type="email" autoComplete="email" value={accountEmail} onChange={e=>setAccountEmail(e.target.value)} placeholder="you@example.com"/></label><div className="account-passwords"><label>Password<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm password<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label></div><label className="account-terms"><input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)}/><span>I agree to the Terms and Privacy Notice.</span></label>{accountError&&<p className="account-error" role="alert">{accountError}</p>}<button className="primary account-submit" type="submit">Create account &amp; build my Flow →</button><small>Your password is used to validate this form and is never stored in browser data. Secure cross-device account authentication will require the connected account service.</small></form></section></div>}
     </main>
   );
 }
