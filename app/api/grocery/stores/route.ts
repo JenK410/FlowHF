@@ -7,6 +7,17 @@ const distanceMiles = (lat1:number, lon1:number, lat2:number, lon2:number) => {
   return 3958.8*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 };
 
+const overpassServers=["https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.nchc.org.tw/api/interpreter"];
+async function lookupStores(query:string){
+  for(const endpoint of overpassServers){
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","user-agent":"FlowHF/1.0 (flowhf.com)"},body:new URLSearchParams({data:query}),signal:AbortSignal.timeout(18000)});
+      if(response.ok)return await response.json() as {elements?:OverpassElement[]};
+    }catch{}
+  }
+  return null;
+}
+
 export async function GET(request:Request) {
   const url=new URL(request.url);
   const latitude=Number(url.searchParams.get("lat"));
@@ -15,18 +26,12 @@ export async function GET(request:Request) {
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
     return Response.json({stores:[],error:"A valid location is required."},{status:400});
   }
-  const query=`[out:json][timeout:18];(nwr[shop=supermarket](around:24000,${latitude},${longitude});nwr[shop=grocery](around:24000,${latitude},${longitude});nwr[shop=wholesale](around:24000,${latitude},${longitude}););out center tags 80;`;
+  const query=`[out:json][timeout:15];(nwr[shop=supermarket](around:16000,${latitude},${longitude});nwr[shop=grocery](around:16000,${latitude},${longitude});nwr[shop=wholesale](around:16000,${latitude},${longitude}););out center tags 55;`;
   try{
-    const [response,reverseResponse]=await Promise.all([fetch("https://overpass-api.de/api/interpreter",{
-      method:"POST",
-      headers:{"content-type":"application/x-www-form-urlencoded","user-agent":"FlowHF/1.0 (flowhf.com)"},
-      body:new URLSearchParams({data:query}),
-      signal:AbortSignal.timeout(22000),
-    }),fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=12&addressdetails=1`,{headers:{"user-agent":"FlowHF/1.0 (flowhf.com)",Accept:"application/json"},signal:AbortSignal.timeout(12000)}).catch(()=>null)]);
-    if(!response.ok) throw new Error("Store lookup unavailable");
-    const body=await response.json() as {elements?:OverpassElement[]};
+    const [body,reverseResponse]=await Promise.all([lookupStores(query),fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=12&addressdetails=1`,{headers:{"user-agent":"FlowHF/1.0 (flowhf.com)",Accept:"application/json"},signal:AbortSignal.timeout(12000)}).catch(()=>null)]);
     const reverse=reverseResponse?.ok?await reverseResponse.json() as ReverseResult:null;
     const area=reverse?.address?[reverse.address.city||reverse.address.town||reverse.address.village||reverse.address.county,reverse.address.state,reverse.address.postcode].filter(Boolean).join(", "):"";
+    if(!body)return Response.json({stores:[],area,accuracyMeters:accuracy||null,error:"The live map services did not respond. Your location is saved; tap refresh to retry."},{status:200});
     const seen=new Set<string>();
     const stores=(body.elements||[]).map(element=>{
       const lat=element.lat??element.center?.lat;
