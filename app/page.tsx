@@ -2215,7 +2215,7 @@ function Meals({
   const preferredFoods = [protein, starch, veg, fruit];
   const planIngredients = pantryItems.length ? pantryItems : preferredFoods;
   const dayTemplates = [
-    [`Creamy ${fruit} overnight oats`, `${planIngredients[0]} & ${planIngredients[1] || starch} power bowl`, `Sheet-pan ${planIngredients[0]} with ${planIngredients[2] || veg}`, "Greek yogurt + fruit"],
+    [prefs.dietPattern!=="Carnivore"&&prefs.dietPattern!=="Vegan"?"Oven-Baked Pancakes With Spiced Pears":`Creamy ${fruit} overnight oats`, `${planIngredients[0]} & ${planIngredients[1] || starch} power bowl`, prefs.dietPattern==="Pescatarian"?"USDA Baked Tilapia Fish Fillets":`Sheet-pan ${planIngredients[0]} with ${planIngredients[2] || veg}`, "Greek yogurt + fruit"],
     [`${protein} breakfast wrap`, `${planIngredients[1] || protein} crunch salad`, `Cozy ${planIngredients[0]} and ${starch} skillet`, `${fruit} smoothie`],
     [`${fruit} oat pancakes`, `${planIngredients[0]} & cucumber rice bowl`, `Simple ${planIngredients[1] || protein}, potato & ${veg} plate`, "Apple + yogurt"],
     [`Savory ${planIngredients[0]} breakfast bowl`, `Leftover ${planIngredients[1] || protein} wrap`, `${protein} taco skillet`, "Cottage cheese + fruit"],
@@ -2233,7 +2233,7 @@ function Meals({
     [`Egg and ${veg} breakfast`, `${protein} use-it-up salad`, `Slow-simmered ${protein} and ${veg}`, "Cheese and vegetables"],
   ];
   const veganTemplates=[
-    [`${fruit} oat breakfast bowl`,`${protein} and ${starch} power bowl`,`Sheet-pan ${protein} with ${veg}`,`${fruit} smoothie`],
+    [`${fruit} oat breakfast bowl`,"USDA Baked Tofu Bites",`Sheet-pan ${protein} with ${veg}`,`${fruit} smoothie`],
     [`Savory ${protein} breakfast hash`,`${protein} crunch salad`,`Cozy ${protein} and ${starch} skillet`,`${fruit} with oat yogurt`],
     [`${fruit} oat pancakes`,`${protein} and cucumber rice bowl`,`${protein}, potato and ${veg} plate`,`Hummus and vegetables`],
     [`Warm ${protein} breakfast bowl`,`Leftover ${protein} wrap`,`${protein} taco skillet`,`${fruit} smoothie`],
@@ -2317,7 +2317,38 @@ function Meals({
   const storeEstimates = storesForComparison.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
   const estimatedTotal = storeEstimates[0]?.total || 0;
   const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
+  const verifiedVideoRecipes:Record<string,{
+    ingredients:string[];prepMinutes:number;cookMinutes:number;instructions:string[];cookingGuides:string[];
+    caloriesEstimate:number;proteinEstimate:number;flavor:string;servings:number;videoId:string;sourceLabel:string;sourceUrl:string;
+  }>={
+    "oven-baked pancakes with spiced pears":{
+      servings:6,videoId:"HmrapiLS9mQ",sourceLabel:"Official USDA Food and Nutrition Service recipe video",sourceUrl:"https://www.youtube.com/watch?v=HmrapiLS9mQ",
+      prepMinutes:10,cookMinutes:52,caloriesEstimate:177,proteinEstimate:4,
+      ingredients:["½ cup whole-wheat pancake mix","½ cup water","4 cups plus 1 tablespoon canned diced pears in extra-light syrup, divided","1 tablespoon cornstarch","1 teaspoon pumpkin pie spice","½ teaspoon vanilla extract"],
+      cookingGuides:["Bake the pancake at 375°F for about 35 minutes, until cooked through.","Cook the pear sauce until it thickens; stir frequently so it stays smooth."],
+      instructions:["Heat the oven to 375°F and lightly coat a baking dish with cooking spray.","Whisk the pancake mix and water just until combined. Pour into the prepared dish and bake about 35 minutes.","Drain the pears, reserving the liquid. Mix 1 tablespoon reserved liquid with the cornstarch until smooth.","Warm the pears, remaining reserved liquid, pumpkin pie spice, and vanilla in a saucepan. Stir in the cornstarch mixture and cook until thickened.","Cut the baked pancake into 6 portions and spoon the warm spiced pears over each serving."],
+      flavor:"Warm pumpkin pie spice and vanilla give the pears a cozy flavor without needing extra sugar. This recipe follows the matching USDA demonstration."
+    },
+    "usda baked tofu bites":{
+      servings:6,videoId:"I2Xps9v0xBo",sourceLabel:"Official USDA Food and Nutrition Service audio-described recipe video",sourceUrl:"https://www.fns.usda.gov/tn/cacfp/cooking-video/baked-tofu-bites-ages-6-18",
+      prepMinutes:80,cookMinutes:15,caloriesEstimate:178,proteinEstimate:11,
+      ingredients:["Nonstick cooking spray","27 ounces firm tofu, drained and cut into ½-inch cubes","3 tablespoons hoisin sauce","3 tablespoons low-sodium soy sauce","4 teaspoons water","⅔ cup whole-wheat flour","⅓ cup whole-grain cornmeal","⅜ teaspoon dry mustard","⅜ teaspoon garlic powder"],
+      cookingGuides:["Marinate the tofu for 1 hour before coating.","Bake at 400°F for 15 minutes, until the tofu reaches at least 140°F."],
+      instructions:["Heat the oven to 400°F and coat a sheet pan with nonstick cooking spray.","Whisk the hoisin sauce, soy sauce, and water. Gently toss with the tofu, cover, and refrigerate for 1 hour.","Combine the flour, cornmeal, dry mustard, and garlic powder in a shallow pan.","Lift the tofu from the marinade, coat each piece in the flour mixture, and arrange in a single layer on the sheet pan.","Bake for 15 minutes, checking that the tofu reaches at least 140°F. Divide into 6 servings."],
+      flavor:"Hoisin, low-sodium soy sauce, mustard, and garlic create the savory glaze shown in the matching USDA recipe video."
+    },
+    "usda baked tilapia fish fillets":{
+      servings:6,videoId:"KcT9niQFMz4",sourceLabel:"Official USDA Food and Nutrition Service recipe video",sourceUrl:"https://www.youtube.com/watch?v=KcT9niQFMz4",
+      prepMinutes:10,cookMinutes:15,caloriesEstimate:156,proteinEstimate:23,
+      ingredients:["6 tilapia fillets (about 4 ounces each)","Whole-wheat seasoned breadcrumbs","Herbs de Provence","Reduced-fat mayonnaise","Nonstick cooking spray"],
+      cookingGuides:["Bake at 400°F for about 15 minutes.","Fish must reach 145°F and flake easily with a fork."],
+      instructions:["Heat the oven to 400°F and coat a baking pan with nonstick cooking spray.","Place the tilapia fillets in one layer on the prepared pan.","Spread a thin, even layer of reduced-fat mayonnaise over each fillet.","Combine the breadcrumbs and Herbs de Provence, then press the mixture gently onto the top of each fillet.","Bake about 15 minutes, until the thickest part reaches 145°F. Divide into 6 servings."],
+      flavor:"Herbs de Provence season the crisp breadcrumb topping in the matching USDA demonstration."
+    }
+  };
   const recipeFor = (meal: string) => {
+    const verified=verifiedVideoRecipes[meal.toLowerCase()];
+    if(verified)return {...verified,videoUrl:`https://www.youtube-nocookie.com/embed/${verified.videoId}`,verifiedVideo:true as const};
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
     const normalized=(value:string)=>value.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
     const mealWords=new Set(normalized(meal).split(" "));
@@ -2460,7 +2491,7 @@ function Meals({
     ];
     const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|egg|tofu|tempeh|seitan|edamame|tvp|soy curl|yogurt|beans|lentil|chickpea/i.test(item))?26:14;
     const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
-    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor};
+    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor,servings:1,videoUrl:"",verifiedVideo:false as const,sourceLabel:"",sourceUrl:""};
   };
   const activeRecipeDetails=activeRecipe?recipeFor(activeRecipe.meal):null;
   useEffect(()=>{
@@ -2485,16 +2516,15 @@ function Meals({
   if(activeRecipe&&activeRecipeDetails){
     const allGuideSteps=activeRecipeDetails.instructions;
     const visibleGuideStep=Math.min(recipeGuideStep,Math.max(0,allGuideSteps.length-1));
-    const visualKind=/smoothie/i.test(activeRecipe.meal)?"blender":/soup|slow-simmered/i.test(activeRecipe.meal)?"pot":/sheet-pan|roasted|oven-baked|meatloaf|loaf|one-pan/i.test(activeRecipe.meal)?"oven":/wrap|taco/i.test(activeRecipe.meal)?"wrap":/omelet|pancake/i.test(activeRecipe.meal)?"griddle":/skillet|hash|scramble/i.test(activeRecipe.meal)?"skillet":/overnight oats|oatmeal|yogurt|cottage cheese|snack/i.test(activeRecipe.meal)?"chilled":"bowl";
-    const visualAction=visibleGuideStep===0?"Prepare":visibleGuideStep===allGuideSteps.length-1?"Finish & serve":"Cook & combine";
     return <div className="page recipe-detail-page">
       <button className="recipe-back" onClick={()=>{setActiveRecipe(null);setRecipeGuidePlaying(false);setRecipeGuideStep(0)}}>← Back to meal plan</button>
       <header className="recipe-detail-hero"><div><span>{activeRecipe.dateLabel.toUpperCase()} · {['MORNING','MIDDAY','EVENING','SNACK'][activeRecipe.slot]}</span><h1>{activeRecipe.meal}</h1><p>A complete recipe built specifically for this dish—ingredients, cooking, seasoning, and assembly stay together.</p></div><div className="recipe-hero-stats"><span><b>{activeRecipeDetails.prepMinutes}</b> min prep</span><span><b>{activeRecipeDetails.cookMinutes}</b> min cook</span><span><b>{activeRecipeDetails.proteinEstimate}g</b> protein</span></div></header>
-      <section className="guided-recipe-video" aria-label={`Guided cooking visual for ${activeRecipe.meal}`}>
-        <div className="recipe-video-screen"><span className="video-kicker">GUIDED COOKING VISUAL</span><div className={`cooking-visual ${visualKind}`} aria-hidden="true"><div className="visual-steam"><i/><i/><i/></div><div className="visual-vessel"><i/><b/></div><div className="visual-food">{activeRecipeDetails.ingredients.slice(0,3).map(item=><span key={item}>{item.replace(/^\d+[\d\s¼½¾⅛⅓⅔.-]*\s*(oz|cup|cups|tablespoon|teaspoon|cooked|dry)?\s*/i,"")}</span>)}</div><strong>{visualAction}</strong></div><b>Step {visibleGuideStep+1} of {allGuideSteps.length}</b><p>{allGuideSteps[visibleGuideStep]}</p><div className="video-progress"><i style={{width:`${((visibleGuideStep+1)/Math.max(1,allGuideSteps.length))*100}%`}}/></div></div>
+      <section className="guided-recipe-video" aria-label={`Cooking video and guide for ${activeRecipe.meal}`}>
+        {activeRecipeDetails.verifiedVideo?<><div className="verified-video-heading"><div><span className="video-kicker">EXACT RECIPE VIDEO</span><h2>Cook along with the matching dish</h2></div><span className="verified-recipe-badge">✓ Verified source</span></div><div className="recipe-iframe-wrap"><iframe src={activeRecipeDetails.videoUrl} title={`${activeRecipe.meal} official cooking demonstration`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/></div><p className="video-attribution">{activeRecipeDetails.sourceLabel}. The video remains hosted by its publisher. <a href={activeRecipeDetails.sourceUrl} target="_blank" rel="noreferrer">View the official source ↗</a></p></>:<div className="no-exact-video"><span className="video-kicker">CUSTOM FLOW RECIPE</span><h2>No exact verified video for this custom dish yet</h2><p>Flow won’t show an unrelated clip and pretend it matches. Use the step-by-step guide below, or regenerate for one of the clearly marked video-backed recipes.</p></div>}
+        <div className="recipe-video-screen step-walkthrough"><span className="video-kicker">STEP-BY-STEP GUIDE</span><b>Step {visibleGuideStep+1} of {allGuideSteps.length}</b><p>{allGuideSteps[visibleGuideStep]}</p><div className="video-progress"><i style={{width:`${((visibleGuideStep+1)/Math.max(1,allGuideSteps.length))*100}%`}}/></div></div>
         <div className="video-controls"><button onClick={()=>setRecipeGuideStep(Math.max(0,visibleGuideStep-1))}>Previous</button><button className="primary" onClick={()=>setRecipeGuidePlaying(value=>!value)}>{recipeGuidePlaying?'Pause':'Play walkthrough'}</button><button onClick={()=>setRecipeGuideStep(Math.min(allGuideSteps.length-1,visibleGuideStep+1))}>Next</button></div>
       </section>
-      <div className="recipe-detail-grid"><section><span>INGREDIENTS</span><h2>What you’ll need</h2><ul>{activeRecipeDetails.ingredients.map(item=><li key={item}>{item}</li>)}</ul></section><section><span>COOKING FIRST</span><h2>Times &amp; doneness</h2>{activeRecipeDetails.cookingGuides.length?<ol>{activeRecipeDetails.cookingGuides.map(item=><li key={item}>{item}</li>)}</ol>:<p>No separate pre-cooking is required for this dish.</p>}</section><section className="recipe-method"><span>METHOD</span><h2>Make the complete dish</h2><ol>{activeRecipeDetails.instructions.map((step,index)=><li key={step}><b>{index+1}</b><p>{step}</p></li>)}</ol></section><section><span>FLAVOR</span><h2>Season it accurately</h2><p>{activeRecipeDetails.flavor}</p><div className="recipe-nutrition"><b>Estimated nutrition</b><span>{activeRecipeDetails.caloriesEstimate} calories · {activeRecipeDetails.proteinEstimate}g protein</span><small>Estimate varies by brand and exact portion.</small></div></section></div>
+      <div className="recipe-detail-grid"><section><span>INGREDIENTS · {activeRecipeDetails.servings} {activeRecipeDetails.servings===1?'SERVING':'SERVINGS'}</span><h2>What you’ll need</h2><ul>{activeRecipeDetails.ingredients.map(item=><li key={item}>{item}</li>)}</ul></section><section><span>COOKING FIRST</span><h2>Times &amp; doneness</h2>{activeRecipeDetails.cookingGuides.length?<ol>{activeRecipeDetails.cookingGuides.map(item=><li key={item}>{item}</li>)}</ol>:<p>No separate pre-cooking is required for this dish.</p>}</section><section className="recipe-method"><span>METHOD</span><h2>Make the complete dish</h2><ol>{activeRecipeDetails.instructions.map((step,index)=><li key={step}><b>{index+1}</b><p>{step}</p></li>)}</ol></section><section><span>FLAVOR</span><h2>Season it accurately</h2><p>{activeRecipeDetails.flavor}</p><div className="recipe-nutrition"><b>Estimated nutrition per serving</b><span>{activeRecipeDetails.caloriesEstimate} calories · {activeRecipeDetails.proteinEstimate}g protein</span><small>Estimate varies by brand and exact portion.</small></div></section></div>
     </div>;
   }
   const today=new Date();today.setHours(0,0,0,0);
@@ -2773,7 +2803,7 @@ function Meals({
                         <span>
                           {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
                         </span>
-                        <b>{meal}</b>
+                        <b>{meal}</b>{verifiedVideoRecipes[meal.toLowerCase()]&&<em className="meal-video-badge">▶ Exact cooking video</em>}
                         <small>
                           {j === 0
                             ? "Easy start · prep 5 min"
