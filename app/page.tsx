@@ -55,7 +55,7 @@ type MealPrefs = {
   pantryOnly?: boolean;
   groceryStore?: string;
   locationChoice?: "location" | "store";
-  coordinates?: { latitude: number; longitude: number };
+  coordinates?: { latitude: number; longitude: number; accuracy?:number };
   householdAdults?: number;
   householdChildren?: number;
   householdSameTastes?: boolean;
@@ -2169,7 +2169,8 @@ function Meals({
   const [recipeGuidePlaying,setRecipeGuidePlaying]=useState(false);
   const [showGrocery, setShowGrocery] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
-  const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number}[]>([]);
+  const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number;mapUrl?:string;osmId?:string}[]>([]);
+  const [detectedArea,setDetectedArea]=useState("");
   const [storesLoading, setStoresLoading] = useState(false);
   const [kitchenPhotos, setKitchenPhotos] = useState<{url:string;name:string}[]>([]);
   const [liveRecipes,setLiveRecipes]=useState<LiveVideoRecipe[]>([]);
@@ -2183,11 +2184,12 @@ function Meals({
   useEffect(()=>{
     if(!prefs.coordinates)return;
     setStoresLoading(true);
-    fetch(`/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}`)
+    fetch(`/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}&accuracy=${prefs.coordinates.accuracy||0}`)
       .then(response=>response.json())
-      .then((result:{stores?:typeof localStores;error?:string})=>{
+      .then((result:{stores?:typeof localStores;area?:string;accuracyMeters?:number;error?:string})=>{
         setLocalStores(result.stores||[]);
-        setLocationMessage(result.stores?.length?`Found ${result.stores.length} grocery stores near you.`:(result.error||"No nearby stores were found. You can still choose a favorite store."));
+        setDetectedArea(result.area||"");
+        setLocationMessage(result.stores?.length?`Found ${result.stores.length} mapped grocery stores${result.area?` near ${result.area}`:" near the shared location"}${result.accuracyMeters?` (device accuracy about ${Math.round(result.accuracyMeters)} meters)`:""}.`:(result.error||"No nearby mapped stores were found. You can still choose a favorite store."));
       }).catch(()=>setLocationMessage("Nearby stores could not be loaded right now. You can still choose a favorite store."))
       .finally(()=>setStoresLoading(false));
   },[prefs.coordinates?.latitude,prefs.coordinates?.longitude]);
@@ -2269,6 +2271,23 @@ function Meals({
   ];
   const remoteMealOptions=liveRecipes.map(recipe=>({title:recipe.title,diets:["Carnivore","Omnivore","Vegetarian","Vegan","Pescatarian"],required:recipe.ingredientNames,allergens:recipe.ingredientNames}));
   const allVideoMealOptions=[...videoMealOptions,...remoteMealOptions.filter(remote=>!videoMealOptions.some(local=>local.title.toLowerCase()===remote.title.toLowerCase()))];
+  const hasPantry=(pattern:RegExp)=>pantryItems.some(item=>pattern.test(item.toLowerCase()));
+  const pantryMatch=(pattern:RegExp,fallback:string)=>pantryItems.find(item=>pattern.test(item.toLowerCase()))||fallback;
+  const basicPantryOptions=[
+    hasPantry(/english muffin/)&&hasPantry(/egg/)&&hasPantry(/cheese|cheddar|american|mozzarella/)?{title:"Egg & Cheese English Muffin Breakfast Sandwich",diets:["Vegetarian","Pescatarian","Omnivore"],required:["English muffin","egg","cheese"],allergens:["egg","milk","dairy","wheat","gluten"]}:null,
+    hasPantry(/chicken/)&&hasPantry(/rice/)?{title:"Simple Chicken & Rice Bowl",diets:["Omnivore"],required:["chicken","rice"],allergens:[]}:null,
+    hasPantry(/tuna/)&&hasPantry(/bread|wrap|tortilla/)?{title:"Simple Tuna Sandwich or Wrap",diets:["Pescatarian","Omnivore"],required:["tuna",hasPantry(/wrap|tortilla/)?"wrap":"bread"],allergens:["fish","wheat","gluten"]}:null,
+    hasPantry(/beans|black beans|kidney beans|chickpeas/)&&hasPantry(/rice/)?{title:"Simple Beans & Rice Bowl",diets:["Vegan","Vegetarian","Pescatarian","Omnivore"],required:["beans","rice"],allergens:[]}:null,
+    hasPantry(/egg/)&&hasPantry(/bread|toast/)?{title:"Eggs on Toast",diets:["Vegetarian","Pescatarian","Omnivore"],required:["egg","bread"],allergens:["egg","wheat","gluten"]}:null,
+    hasPantry(/oat/)&&hasPantry(/banana|apple|berries|strawberr|blueberr|peach/)?{title:"Fruit Oatmeal Bowl",diets:["Vegan","Vegetarian","Pescatarian","Omnivore"],required:[pantryMatch(/oat/,"oats"),pantryMatch(/banana|apple|berries|strawberr|blueberr|peach/,"fruit")],allergens:[]}:null,
+    hasPantry(/yogurt/)&&hasPantry(/banana|apple|berries|strawberr|blueberr|peach/)?{title:"Yogurt & Fruit Bowl",diets:["Vegetarian","Pescatarian","Omnivore"],required:[pantryMatch(/yogurt/,"yogurt"),pantryMatch(/banana|apple|berries|strawberr|blueberr|peach/,"fruit")],allergens:["milk","dairy"]}:null,
+    hasPantry(/pasta|spaghetti|macaroni/)&&hasPantry(/marinara|pasta sauce|tomato sauce/)?{title:"Simple Pasta With Tomato Sauce",diets:["Vegan","Vegetarian","Pescatarian","Omnivore"],required:["pasta","tomato sauce"],allergens:["wheat","gluten"]}:null,
+    hasPantry(/tortilla|wrap/)&&hasPantry(/cheese|cheddar|mozzarella/)?{title:"Simple Cheese Quesadilla",diets:["Vegetarian","Pescatarian","Omnivore"],required:["tortilla","cheese"],allergens:["milk","dairy","wheat","gluten"]}:null,
+    hasPantry(/bread/)&&hasPantry(/cheese|cheddar|american|mozzarella/)?{title:"Simple Grilled Cheese Sandwich",diets:["Vegetarian","Pescatarian","Omnivore"],required:["bread","cheese"],allergens:["milk","dairy","wheat","gluten"]}:null,
+    hasPantry(/ground turkey|ground beef/)&&hasPantry(/rice/)?{title:"Ground Turkey or Beef Rice Bowl",diets:["Omnivore"],required:[hasPantry(/ground turkey/)?"ground turkey":"ground beef","rice"],allergens:[]}:null,
+    hasPantry(/chicken/)&&hasPantry(/broccoli|carrot|green beans|spinach|pepper|vegetable/)?{title:"Simple Chicken & Vegetable Plate",diets:["Omnivore"],required:[pantryMatch(/chicken/,"chicken"),pantryMatch(/broccoli|carrot|green beans|spinach|pepper|vegetable/,"vegetables")],allergens:[]}:null,
+  ].filter(Boolean) as typeof videoMealOptions;
+  allVideoMealOptions.push(...basicPantryOptions.filter(basic=>!allVideoMealOptions.some(option=>option.title===basic.title)));
   const individualNeeds=prefs.householdSameTastes===false?householdMembers:[];
   const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extrasDisliked,...individualNeeds.flatMap(member=>[member.dislikes,member.allergies])].join(" ").toLowerCase();
   const pantryText=pantryItems.join(" ").toLowerCase();
@@ -2326,7 +2345,7 @@ function Meals({
     name, factor:1.06, note:"Local-store estimate; verify current shelf or online price", url:`https://www.google.com/maps/search/${encodeURIComponent(name)}`, shop:`https://www.google.com/search?q=${encodeURIComponent(`${name} online grocery shopping`)}`
   };
   const baseTotal = groceryItems.reduce((sum,item)=>sum+itemPrice(item),0);
-  const storesForComparison=localStores.length?localStores.map(local=>({...chainDetails(local.name),name:local.name,address:local.address,distance:local.distance,url:`https://www.google.com/maps/search/?api=1&query=${local.latitude},${local.longitude}`})):storeCatalog;
+  const storesForComparison=localStores.length?localStores.map(local=>({...chainDetails(local.name),name:local.name,address:local.address,distance:local.distance,url:`https://www.google.com/maps/search/?api=1&query=${local.latitude},${local.longitude}`,mapUrl:local.mapUrl,osmId:local.osmId})):storeCatalog;
   const storeEstimates = storesForComparison.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
   const estimatedTotal = storeEstimates[0]?.total || 0;
   const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
@@ -2334,6 +2353,14 @@ function Meals({
     ingredients:string[];prepMinutes:number;cookMinutes:number;instructions:string[];cookingGuides:string[];
     caloriesEstimate:number;proteinEstimate:number;flavor:string;servings:number;videoId:string;sourceLabel:string;sourceUrl:string;
   }>={
+    "egg & cheese english muffin breakfast sandwich":{
+      servings:1,videoId:"hH7OJsKc6rY",sourceLabel:"Fried Egg & Cheese English Muffin Sandwich cooking video",sourceUrl:"https://www.youtube.com/watch?v=hH7OJsKc6rY",
+      prepMinutes:3,cookMinutes:7,caloriesEstimate:330,proteinEstimate:19,
+      ingredients:["1 English muffin, split","1 large egg","1 slice cheese"],
+      cookingGuides:["Toast the English muffin until lightly crisp.","Cook the egg until both white and yolk reach the doneness you prefer; for higher-risk household members, cook the egg to 160°F."],
+      instructions:["Split and toast the English muffin.","Heat a nonstick skillet over medium heat. Crack in the egg and cook until the white is fully set; flip if desired.","Place the cheese over the hot egg for the final 30–60 seconds so it softens.","Set the egg and cheese between the toasted muffin halves and serve warm."],
+      flavor:"A simple hot breakfast sandwich made only from the three foods the user said they have. Optional seasonings are not silently added."
+    },
     "aussie fitness honey bbq chicken mac & cheese":{
       servings:4,videoId:"2debt76u0OQ",sourceLabel:"Aussie Fitness · creator-published high-protein meal-prep recipe",sourceUrl:"https://www.youtube.com/watch?v=2debt76u0OQ",
       prepMinutes:15,cookMinutes:25,caloriesEstimate:587,proteinEstimate:59,
@@ -2576,9 +2603,9 @@ function Meals({
     if (!navigator.geolocation) return setLocationMessage("Location is not supported in this browser. Choose a favorite store instead.");
     setLocationMessage("Checking your location…");
     navigator.geolocation.getCurrentPosition(
-      p => { setPrefs(current => ({...current, locationChoice:"location", coordinates:{latitude:p.coords.latitude,longitude:p.coords.longitude}})); setLocationMessage("Location added for nearby-store comparisons."); },
-      () => setLocationMessage("Location wasn’t shared. Enter a favorite store instead."),
-      {enableHighAccuracy:false,timeout:8000}
+      p => { setPrefs(current => ({...current, locationChoice:"location", coordinates:{latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}})); setLocationMessage(`Location received with approximately ${Math.round(p.coords.accuracy)}-meter device accuracy. Confirming nearby stores…`); },
+      error => setLocationMessage(error.code===1?"Location permission was declined. Share it in your browser settings or choose a store manually.":error.code===2?"Your device could not determine an accurate location. Try near a window or choose a store manually.":"Location timed out. Try again or choose a store manually."),
+      {enableHighAccuracy:true,timeout:20000,maximumAge:0}
     );
   };
   if(activeRecipe&&activeRecipeDetails){
@@ -2854,6 +2881,7 @@ function Meals({
             </div>
           )}
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow matched your ${prefs.pantry.split(",").slice(0,4).join(", ")} to exact-video recipes without quietly adding unlisted ingredients.`:"Flow matches your idea to a verified recipe only when the dish and video agree."}</p><div><b>Healthier, still delicious</b><small>Flow keeps each verified recipe intact so its ingredients still match the demonstration. Use the grocery-list version when an exact recipe needs something you do not have.</small></div><div><b>Exact means exact</b><small>Every meal on this calendar has its own full cooking video, measured ingredients, food-safety guidance, and matching step-by-step method.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Open the full recipe before seasoning: Flow follows the demonstrated measurements so the finished dish still tastes and cooks like the video.</small></div>}</section>}
+          {basicPantryOptions.length>0&&<section className="basic-pantry-combos"><span>SIMPLE MEALS FROM WHAT YOU HAVE</span><h3>These staples already make a meal</h3><div>{basicPantryOptions.map(option=><article key={option.title}><b>{option.title}</b><small>{option.required.join(" + ")}</small></article>)}</div><p>Flow does not require a long ingredient list. Optional seasoning stays optional, and anything missing is not quietly treated as pantry inventory.</p></section>}
           {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Exact recipes from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===1&&<section className="repeat-meal-notice"><span>ONE COMPLETE MATCH</span><h3>Repeating this meal on purpose</h3><p>{selectedVideoMeals[0].title} is currently the only complete recipe that uses only your listed kitchen ingredients while respecting every restriction. Flow repeats it rather than inventing missing groceries.</p><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Add variety + build my grocery list</button></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===0&&<section className="no-video-pantry-match"><span>NO COMPLETE PANTRY MEAL YET</span><h3>There isn’t enough information for a complete safe recipe.</h3><p>Your ingredients may still work as components, but Flow cannot honestly call them a complete meal while meeting every allergy and dietary rule. Add more kitchen items, or let Flow choose the closest compatible recipes and list only what is missing.</p><div className="empty-plan-actions"><button onClick={()=>{setMode("setup");setSetupStep(2)}}>Add more kitchen ingredients</button><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Add variety + grocery list</button></div></section>}
@@ -2901,15 +2929,16 @@ function Meals({
               <div className="store-choice"><b>How should Flow compare stores?</b><button onClick={useLocation}>Share my location</button><button onClick={()=>setPrefs({...prefs,locationChoice:"store"})}>I’ll choose my store</button></div>
               {prefs.locationChoice==="store"&&<label>Favorite store<input placeholder="Walmart, Aldi, Kroger…" value={prefs.groceryStore||""} onChange={e=>setPrefs({...prefs,groceryStore:e.target.value})} onBlur={()=>setData({...data,mealPrefs:prefs})}/></label>}
               {locationMessage&&<p className="location-note">{locationMessage}</p>}
+              {prefs.coordinates&&<div className="location-confirmation"><div><span>LOCATION USED</span><b>{detectedArea||"Current device location"}</b><small>{prefs.coordinates.accuracy?`Device accuracy: approximately ${Math.round(prefs.coordinates.accuracy)} meters. `:""}Store distance is calculated from these coordinates.</small></div><button onClick={useLocation}>Refresh precise location</button></div>}
               <div className="store-results">
                 <div className="store-results-head"><div><span>{localStores.length?"LOCAL STORE RECOMMENDATIONS":"STORE RECOMMENDATIONS"}</span><h3>{storesLoading?"Finding grocery stores near you…":`${storeEstimates[0]?.name} is the best estimated value`}</h3><p>{localStores.length?`Compared across ${localStores.length} stores found near the shared location. `:"Share your location above to replace national examples with specific nearby stores. "}Open each store to confirm today’s local price, size, sale, and availability.</p></div><a className="nearby-store-link" href={mapSearchUrl} target="_blank" rel="noreferrer">View nearby stores ↗</a></div>
                 <div className="store-cards">{storeEstimates.map((store,index)=><article className={index===0?"recommended-store":""} key={`${store.name}-${"distance" in store?store.distance:index}`}>
                   {index===0&&<span className="best-store-badge">CHEAPEST ESTIMATE</span>}
                   <div className="store-card-title"><h4>{store.name}</h4><b>${store.total.toFixed(2)}</b></div>
-                  {"distance" in store&&<small className="local-store-distance">{store.distance} miles away{"address" in store&&store.address?` · ${store.address}`:""}</small>}
+                  {"distance" in store&&<small className="local-store-distance">{store.distance} miles straight-line distance{"address" in store&&store.address?` · ${store.address}`:""}</small>}
                   <p>{store.note}</p>
                   <small>{groceryItems.length} items · about ${(store.total/Math.max(1,groceryItems.length)).toFixed(2)} per item</small>
-                  <div><a href={store.shop} target="_blank" rel="noreferrer">Shop {store.name} ↗</a><a href={store.url} target="_blank" rel="noreferrer">Find a store</a></div>
+                  <div><a href={store.shop} target="_blank" rel="noreferrer">Shop {store.name} ↗</a><a href={store.mapUrl||store.url} target="_blank" rel="noreferrer">Open this exact location</a></div>
                 </article>)}</div>
                 <details className="price-breakdown"><summary>See estimated prices for every item</summary><div>{groceryItems.map(item=><p key={item}><span>{item}</span><b>${(itemPrice(item)*storeEstimates[0].factor*(prefs.moneySaver?.94:1)).toFixed(2)}</b></p>)}</div></details>
               </div>
