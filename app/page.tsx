@@ -26,7 +26,7 @@ type Workout = {
   exercises: Exercise[];
 };
 type HouseholdMember = { name:string; ageGroup:"Adult"|"Child"; likes:string; dislikes:string; allergies:string };
-type LiveVideoRecipe={id:string;title:string;category:string;cuisine:string;image:string;videoId:string;videoUrl:string;sourceUrl:string;ingredients:string[];ingredientNames:string[];instructions:string[];tags:string[]};
+type LiveVideoRecipe={id:string;title:string;category:string;cuisine:string;image:string;videoId:string;videoUrl:string;sourceUrl:string;ingredients:string[];ingredientNames:string[];instructions:string[];tags:string[];creator?:string;viewCount?:number;servings?:number;calories?:number;protein?:number;carbs?:number;fat?:number};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -2199,7 +2199,7 @@ function Meals({
     const discovery=[...pantry,...prefs.likes].slice(0,8);
     const controller=new AbortController();
     setLiveRecipesLoading(true);
-    const params=discovery.length?`ingredients=${encodeURIComponent(discovery.join(","))}&page=${recipeLibraryPage}`:`page=${recipeLibraryPage}`;
+    const params=discovery.length?`ingredients=${encodeURIComponent(discovery.join(","))}&page=${recipeLibraryPage}&creator=1`:`page=${recipeLibraryPage}`;
     fetch(`/api/recipes/search?${params}`,{signal:controller.signal})
       .then(response=>response.json())
       .then((result:{recipes?:LiveVideoRecipe[]})=>setLiveRecipes(current=>recipeLibraryPage?[...current,...(result.recipes||[])].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index):(result.recipes||[])))
@@ -2232,7 +2232,7 @@ function Meals({
     const query=recipeSearch.trim();
     if(!query)return;
     setLiveRecipesLoading(true);
-    try{const response=await fetch(`/api/recipes/search?q=${encodeURIComponent(query)}`);const result=await response.json() as {recipes?:LiveVideoRecipe[]};setLiveRecipes(current=>[...(result.recipes||[]),...current].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index))}finally{setLiveRecipesLoading(false)}
+    try{const response=await fetch(`/api/recipes/search?q=${encodeURIComponent(query)}&creator=1`);const result=await response.json() as {recipes?:LiveVideoRecipe[]};setLiveRecipes(current=>[...(result.recipes||[]),...current].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index))}finally{setLiveRecipesLoading(false)}
   };
   const setMealDietPattern=(dietPattern:DietPattern)=>{
     const allowed=compatibleFoods(dietPattern);
@@ -2444,10 +2444,10 @@ function Meals({
     }
   };
   const liveVideoRecipes:typeof verifiedVideoRecipes=Object.fromEntries(liveRecipes.map(recipe=>[recipe.title.toLowerCase(),{
-    servings:1,videoId:recipe.videoId,sourceLabel:`${recipe.cuisine} ${recipe.category} recipe · exact provider video`,sourceUrl:recipe.sourceUrl||recipe.videoUrl,
-    prepMinutes:0,cookMinutes:0,caloriesEstimate:0,proteinEstimate:0,ingredients:recipe.ingredients,
+    servings:recipe.servings||1,videoId:recipe.videoId,sourceLabel:recipe.creator?`${recipe.creator} · publicly published creator recipe and exact video`:`${recipe.cuisine} ${recipe.category} recipe · exact provider video`,sourceUrl:recipe.sourceUrl||recipe.videoUrl,
+    prepMinutes:0,cookMinutes:0,caloriesEstimate:recipe.calories||0,proteinEstimate:recipe.protein||0,ingredients:recipe.ingredients,
     cookingGuides:["Follow the exact cooking times, temperatures, and doneness checks stated in the video and written method."],instructions:recipe.instructions,
-    flavor:`This ${recipe.cuisine} recipe keeps the ingredients, method, and matching demonstration together. Seasoning is included only when it appears in the source recipe.`
+    flavor:`This ${recipe.cuisine} recipe keeps the ingredients, method, and matching demonstration together. Seasoning is included only when it appears in the source recipe.${recipe.protein?` Published macros: about ${recipe.calories||"—"} calories, ${recipe.protein}g protein${recipe.carbs?`, ${recipe.carbs}g carbohydrate`:""}${recipe.fat?`, and ${recipe.fat}g fat`:""} per serving.`:""}`
   }]));
   const recipeCatalog={...verifiedVideoRecipes,...liveVideoRecipes};
   const recipeFor = (meal: string) => {

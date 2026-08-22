@@ -1,4 +1,5 @@
 type RawMeal=Record<string,string|null>;
+type YouTubeVideo={id?:string;snippet?:{title?:string;description?:string;channelTitle?:string;publishedAt?:string};statistics?:{viewCount?:string}};
 
 const apiKey=process.env.THEMEALDB_API_KEY||"1";
 const base=`https://www.themealdb.com/api/json/v1/${apiKey}`;
@@ -26,6 +27,31 @@ const normalize=(meal:RawMeal)=>{
     tags:(meal.strTags||"").split(",").map(tag=>tag.trim()).filter(Boolean),
   };
 };
+
+const sectionLines=(description:string,start:RegExp,end:RegExp)=>{const lines=description.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);const index=lines.findIndex(line=>start.test(line));if(index<0)return[];const output:string[]=[];for(const line of lines.slice(index+1)){if(end.test(line)&&output.length)break;const clean=line.replace(/^[•*\-–—\d.)\s]+/,"").trim();if(clean)output.push(clean)}return output.slice(0,30)};
+async function creatorRecipes(query:string){
+  const key=process.env.YOUTUBE_API_KEY;
+  if(!key||!query)return[];
+  try{
+    const searchUrl=`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=moderate&maxResults=25&order=viewCount&q=${encodeURIComponent(`${query} recipe ingredients macros`)}`;
+    const searchResponse=await fetch(searchUrl,{headers:{"x-goog-api-key":key},next:{revalidate:21600},signal:AbortSignal.timeout(12000)});
+    if(!searchResponse.ok)return[];
+    const searchData=await searchResponse.json() as {items?:Array<{id?:{videoId?:string}}>};
+    const ids=(searchData.items||[]).map(item=>item.id?.videoId).filter((id):id is string=>!!id);
+    if(!ids.length)return[];
+    const detailsResponse=await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${ids.join(",")}`,{headers:{"x-goog-api-key":key},next:{revalidate:21600},signal:AbortSignal.timeout(12000)});
+    if(!detailsResponse.ok)return[];
+    const details=await detailsResponse.json() as {items?:YouTubeVideo[]};
+    return (details.items||[]).map(video=>{
+      const description=video.snippet?.description||"";
+      const ingredients=sectionLines(description,/^(ingredients|what you need|you(?:’|'|’)ll need)\b/i,/^(instructions|directions|method|steps|macros|nutrition|notes?)\b/i);
+      const instructions=sectionLines(description,/^(instructions|directions|method|steps)\b/i,/^(macros|nutrition|notes?|ingredients)\b/i);
+      const macro=(name:string)=>Number(description.match(new RegExp(`${name}\\s*(?:per serve|per serving)?\\s*[:|-]?\\s*~?(\\d+(?:\\.\\d+)?)\\s*g?`,`i`))?.[1]||0);
+      const servings=Number(description.match(/(?:makes|serves|servings?)\s*[:|-]?\s*(\d+)/i)?.[1]||1);
+      return {id:`youtube-${video.id}`,title:(video.snippet?.title||"Creator recipe").replace(/#\w+/g,"").trim(),category:"Creator recipe",cuisine:"Creator published",image:`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`,videoId:video.id||"",videoUrl:`https://www.youtube.com/watch?v=${video.id}`,sourceUrl:`https://www.youtube.com/watch?v=${video.id}`,ingredients,ingredientNames:ingredients.map(line=>line.replace(/^\d+[\d\s¼½¾⅓⅔⅛⅜⅝⅞./-]*\s*(?:g|kg|ml|oz|lb|lbs|cups?|tbsp|tsp|teaspoons?|tablespoons?)?\s*/i,"").trim()),instructions,tags:["creator","video","macro-friendly"],creator:video.snippet?.channelTitle||"Recipe creator",viewCount:Number(video.statistics?.viewCount||0),servings,calories:macro("calories?|kcal"),protein:macro("protein"),carbs:macro("carbs?|carbohydrates?"),fat:macro("fat")};
+    }).filter(recipe=>recipe.videoId&&recipe.ingredients.length>=2&&recipe.instructions.length>=2&&recipe.viewCount>=10000);
+  }catch{return[]}
+}
 
 async function json(url:string){
   const response=await fetch(url,{headers:{Accept:"application/json"},next:{revalidate:21600},signal:AbortSignal.timeout(12000)});
@@ -55,8 +81,11 @@ export async function GET(request:Request){
       const offset=Math.abs(page)%letters.length;
       fullMeals=(await json(`${base}/search.php?f=${letters[offset]}`)).meals||[];
     }
-    const recipes=fullMeals.map(normalize).filter(recipe=>recipe.videoId&&recipe.ingredients.length&&recipe.instructions.length);
-    return Response.json({recipes,provider:"TheMealDB",productionKeyConfigured:!!process.env.THEMEALDB_API_KEY});
+    const catalogRecipes=fullMeals.map(normalize).filter(recipe=>recipe.videoId&&recipe.ingredients.length&&recipe.instructions.length);
+    const creatorQuery=requestUrl.searchParams.get("creator")==="1"?(query||ingredients.slice(0,3).join(" ")):"";
+    const creatorMatches=await creatorRecipes(creatorQuery);
+    const recipes=[...creatorMatches,...catalogRecipes].filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index);
+    return Response.json({recipes,provider:creatorMatches.length?"TheMealDB + verified public creator videos":"TheMealDB",productionKeyConfigured:!!process.env.THEMEALDB_API_KEY,creatorDiscoveryConfigured:!!process.env.YOUTUBE_API_KEY});
   }catch(error){
     return Response.json({recipes:[],error:error instanceof Error?error.message:"Recipe search is temporarily unavailable."},{status:502});
   }
