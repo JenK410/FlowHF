@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 
@@ -938,13 +938,17 @@ function Builder({
   go,
 }: {
   data: Saved;
-  setData: (d: Saved) => void;
+  setData: Dispatch<SetStateAction<Saved>>;
   go: (s: Screen) => void;
 }) {
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState(data);
   const [bodyMedia, setBodyMedia] = useState<{url:string;type:string;name:string}[]>([]);
   const [onboardingKitchenPhotos,setOnboardingKitchenPhotos]=useState<{url:string;name:string}[]>([]);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setData(current=>({...current,...draft,accountCreated:current.accountCreated,accountEmail:current.accountEmail,profileId:current.profileId||draft.profileId,subscriptionStatus:current.subscriptionStatus||draft.subscriptionStatus,subscriptionTier:current.subscriptionTier||draft.subscriptionTier})),200);
+    return()=>clearTimeout(timer);
+  },[draft,setData]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
   const mealDraft = draft.mealPrefs || defaultMeals;
   const builderTargetDays=mealDraft.targetDate?Math.max(0,Math.ceil((new Date(`${mealDraft.targetDate}T12:00:00`).getTime()-Date.now())/86400000)):0;
@@ -1957,7 +1961,7 @@ function Meals({
   setData,
 }: {
   data: Saved;
-  setData: (d: Saved) => void;
+  setData: Dispatch<SetStateAction<Saved>>;
 }) {
   const [prefs, setPrefs] = useState<MealPrefs>(data.mealPrefs || defaultMeals);
   const [mode, setMode] = useState<"setup" | "plan">(
@@ -1971,6 +1975,10 @@ function Meals({
   const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number}[]>([]);
   const [storesLoading, setStoresLoading] = useState(false);
   const [kitchenPhotos, setKitchenPhotos] = useState<{url:string;name:string}[]>([]);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setData(current=>({...current,mealPrefs:prefs})),200);
+    return()=>clearTimeout(timer);
+  },[prefs,setData]);
   useEffect(()=>{
     if(!prefs.coordinates)return;
     setStoresLoading(true);
