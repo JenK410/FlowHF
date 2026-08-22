@@ -1760,13 +1760,37 @@ const foodGroups = [
       "Pork",
       "Ham",
       "Bacon",
+      "Chicken thighs",
+      "Lean ground turkey",
+      "Lamb",
+      "Bison",
+      "Beef roast",
+      "Pork tenderloin",
       "Eggs",
       "Salmon",
       "Tuna",
       "Shrimp",
       "White fish",
+      "Cod",
+      "Tilapia",
+      "Sardines",
+      "Crab",
+      "Scallops",
       "Tofu",
       "Tempeh",
+      "Seitan",
+      "Edamame",
+      "TVP",
+      "Soy curls",
+      "Plant-based chicken",
+      "Plant-based ground",
+      "Black beans",
+      "Kidney beans",
+      "White beans",
+      "Split peas",
+      "Green peas",
+      "Hemp hearts",
+      "Nutritional yeast",
       "Beans",
       "Lentils",
       "Chickpeas",
@@ -1795,6 +1819,20 @@ const foodGroups = [
       "Avocado",
       "Lettuce",
       "Cabbage",
+      "Kale",
+      "Brussels sprouts",
+      "Collard greens",
+      "Okra",
+      "Eggplant",
+      "Beets",
+      "Radishes",
+      "Celery",
+      "Snap peas",
+      "Butternut squash",
+      "Spaghetti squash",
+      "Artichokes",
+      "Bok choy",
+      "Turnip greens",
     ],
   },
   {
@@ -1817,6 +1855,18 @@ const foodGroups = [
       "Cherries",
       "Lemon",
       "Dried fruit",
+      "Blackberries",
+      "Cantaloupe",
+      "Honeydew",
+      "Plums",
+      "Apricots",
+      "Pomegranate",
+      "Papaya",
+      "Guava",
+      "Dates",
+      "Figs",
+      "Cranberries",
+      "Passion fruit",
     ],
   },
   {
@@ -1839,6 +1889,20 @@ const foodGroups = [
       "Noodles",
       "Crackers",
       "Granola",
+      "Barley",
+      "Farro",
+      "Millet",
+      "Polenta",
+      "Cornbread",
+      "English muffins",
+      "Pita bread",
+      "Sourdough",
+      "Wild rice",
+      "Jasmine rice",
+      "Basmati rice",
+      "Rice noodles",
+      "Buckwheat",
+      "Plantains",
     ],
   },
   {
@@ -1858,6 +1922,14 @@ const foodGroups = [
       "Oat milk",
       "Soy milk",
       "Dairy-free cheese",
+      "Coconut milk",
+      "Cashew milk",
+      "Pea-protein milk",
+      "Coconut yogurt",
+      "Almond yogurt",
+      "Soy yogurt",
+      "Cashew cheese",
+      "Vegan butter",
     ],
   },
   {
@@ -1880,6 +1952,22 @@ const foodGroups = [
       "Cheesy",
       "Sweet & savory",
       "Plain & simple",
+      "Chimichurri",
+      "Tahini",
+      "Gochujang",
+      "Miso",
+      "Peanut sauce",
+      "Vegan ranch",
+      "Dairy-free pesto",
+      "Coconut curry",
+      "Jerk seasoning",
+      "Cajun seasoning",
+      "Creole seasoning",
+      "Adobo",
+      "Taco seasoning",
+      "Garlic herb",
+      "Lemon pepper",
+      "Maple mustard",
     ],
   },
   {
@@ -1902,6 +1990,20 @@ const foodGroups = [
       "Soups",
       "Salads",
       "Bowls",
+      "West African-inspired",
+      "Ethiopian-inspired",
+      "Korean-inspired",
+      "Vietnamese-inspired",
+      "Filipino-inspired",
+      "Greek-inspired",
+      "Spanish-inspired",
+      "Brazilian-inspired",
+      "Cajun & Creole",
+      "Tex-Mex",
+      "Comfort food",
+      "Street-food inspired",
+      "One-pot meals",
+      "Slow-cooker meals",
     ],
   },
   {
@@ -1922,6 +2024,18 @@ const foodGroups = [
       "Saucy foods",
       "Cold meals",
       "Hot meals",
+      "Smoky",
+      "Tangy",
+      "Spicy",
+      "Mild",
+      "Juicy",
+      "Tender",
+      "Flaky",
+      "Firm",
+      "Air-fried",
+      "Baked",
+      "Stewed",
+      "Charred",
     ],
   },
   {
@@ -1942,6 +2056,28 @@ const foodGroups = [
       "Hummus",
       "Cheese & crackers",
       "Smoothies",
+      "Roasted chickpeas",
+      "Edamame snack packs",
+      "Nut-butter toast",
+      "Chia pudding",
+      "Dairy-free yogurt",
+      "Vegetables & guacamole",
+      "Vegan protein bars",
+      "Beef jerky",
+      "Turkey bites",
+      "Hard-boiled eggs",
+      "Cheese sticks",
+      "Fresh fruit cups",
+      "Apple & nut butter",
+      "Greek yogurt cups",
+      "Cottage cheese cups",
+      "Tuna snack kits",
+      "Salmon snack packs",
+      "Olives",
+      "Rice cakes",
+      "Energy bites",
+      "Frozen fruit pops",
+      "Homemade trail mix",
     ],
   },
 ];
@@ -1953,18 +2089,22 @@ const dietPatterns:{name:DietPattern;icon:string;description:string}[]=[
   {name:"Vegan",icon:"❀",description:"Powered entirely by plants. The beans are feeling important."},
   {name:"Pescatarian",icon:"≈",description:"Vegetarian-ish, but seafood still has a reservation."},
 ];
-const animalMeats=new Set(["Chicken","Turkey","Ground beef","Steak","Pork","Ham","Bacon"]);
-const seafood=new Set(["Salmon","Tuna","Shrimp","White fish"]);
-const eggsDairy=new Set(["Eggs","Greek yogurt","Milk","Cheddar","Mozzarella","Cream cheese","Cottage cheese","Regular yogurt","Butter","Sour cream","Ice cream","Pudding","Cheese & crackers"]);
-const veganProteins=new Set(["Tofu","Tempeh","Beans","Lentils","Chickpeas"]);
-const plantDairy=new Set(["Almond milk","Oat milk","Soy milk","Dairy-free cheese"]);
+const animalMeats=new Set(["Chicken","Turkey","Ground beef","Steak","Pork","Ham","Bacon","Chicken thighs","Lean ground turkey","Lamb","Bison","Beef roast","Pork tenderloin"]);
+const seafood=new Set(["Salmon","Tuna","Shrimp","White fish","Cod","Tilapia","Sardines","Crab","Scallops"]);
+const eggsDairy=new Set(["Eggs","Greek yogurt","Milk","Cheddar","Mozzarella","Cream cheese","Cottage cheese","Regular yogurt","Butter","Sour cream","Ice cream","Pudding","Hard-boiled eggs","Cheese sticks","Greek yogurt cups","Cottage cheese cups"]);
+const veganProteins=new Set(["Tofu","Tempeh","Seitan","Edamame","TVP","Soy curls","Plant-based chicken","Plant-based ground","Black beans","Kidney beans","White beans","Split peas","Green peas","Hemp hearts","Nutritional yeast","Beans","Lentils","Chickpeas"]);
+const plantDairy=new Set(["Almond milk","Oat milk","Soy milk","Dairy-free cheese","Coconut milk","Cashew milk","Pea-protein milk","Coconut yogurt","Almond yogurt","Soy yogurt","Cashew cheese","Vegan butter"]);
+const veganSnacks=new Set(["Popcorn","Pretzels","Chips","Nuts","Trail mix","Fruit snacks","Hummus","Smoothies","Roasted chickpeas","Edamame snack packs","Nut-butter toast","Chia pudding","Dairy-free yogurt","Vegetables & guacamole","Vegan protein bars","Fresh fruit cups","Apple & nut butter","Olives","Rice cakes","Energy bites","Frozen fruit pops","Homemade trail mix"]);
+const meatSnacks=new Set(["Beef jerky","Turkey bites"]);
+const seafoodSnacks=new Set(["Tuna snack kits","Salmon snack packs"]);
+const veganFlavors=new Set(["Garlic","Barbecue","Teriyaki","Hot sauce","Salsa","Marinara","Soy sauce","Buffalo","Curry","Lemon herb","Sweet & savory","Plain & simple","Chimichurri","Tahini","Gochujang","Miso","Peanut sauce","Vegan ranch","Dairy-free pesto","Coconut curry","Jerk seasoning","Cajun seasoning","Creole seasoning","Adobo","Taco seasoning","Garlic herb","Lemon pepper","Maple mustard"]);
 const foodAllowed=(pattern:DietPattern|undefined,group:string,food:string)=>{
   if(!pattern||pattern==="Omnivore")return true;
-  if(["Flavors & sauces","Cuisines","Textures"].includes(group))return true;
-  if(pattern==="Carnivore")return animalMeats.has(food)||seafood.has(food)||eggsDairy.has(food);
-  if(pattern==="Vegan")return !animalMeats.has(food)&&!seafood.has(food)&&!eggsDairy.has(food)&&(group!=="Proteins"||veganProteins.has(food));
-  if(pattern==="Vegetarian")return !animalMeats.has(food)&&!seafood.has(food);
-  return !animalMeats.has(food);
+  if(["Cuisines","Textures"].includes(group))return true;
+  if(pattern==="Carnivore")return group==="Flavors & sauces"?["Plain & simple","Cajun seasoning","Creole seasoning","Adobo","Garlic herb","Lemon pepper"].includes(food):animalMeats.has(food)||seafood.has(food)||eggsDairy.has(food)||meatSnacks.has(food)||seafoodSnacks.has(food);
+  if(pattern==="Vegan")return !animalMeats.has(food)&&!seafood.has(food)&&!eggsDairy.has(food)&&(group!=="Proteins"||veganProteins.has(food))&&(group!=="Dairy & alternatives"||plantDairy.has(food))&&(group!=="Snacks & treats"||veganSnacks.has(food))&&(group!=="Flavors & sauces"||veganFlavors.has(food));
+  if(pattern==="Vegetarian")return !animalMeats.has(food)&&!seafood.has(food)&&!meatSnacks.has(food)&&!seafoodSnacks.has(food);
+  return !animalMeats.has(food)&&!meatSnacks.has(food);
 };
 const compatibleFoods=(pattern:DietPattern)=>new Set(foodGroups.flatMap(group=>group.foods.filter(food=>foodAllowed(pattern,group.name,food))));
 const EatingPatternPicker=({value,set}:{value:DietPattern|undefined;set:(pattern:DietPattern)=>void})=><section className="diet-pattern-picker"><div><span>START HERE</span><h3>How do you like to eat?</h3><p>Choose one so Flow only shows foods that fit. You can change it anytime.</p></div><div>{dietPatterns.map(pattern=><button key={pattern.name} className={value===pattern.name?"selected":""} onClick={()=>set(pattern.name)}><i>{pattern.icon}</i><b>{pattern.name}</b><small>{pattern.description}</small></button>)}</div></section>;
@@ -2145,8 +2285,8 @@ function Meals({
   const staples = [...dietStaples,...seasoningGroceries];
   const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const itemPrice = (item:string) => {
-    if (/chicken|turkey|beef|pork|fish|salmon|shrimp/i.test(item)) return 5.48;
-    if (/tofu|beans|lentil/i.test(item)) return 2.18;
+    if (/chicken|turkey|beef|pork|lamb|bison|fish|salmon|shrimp|cod|tilapia|sardine|crab|scallop/i.test(item)) return 5.48;
+    if (/tofu|tempeh|seitan|edamame|tvp|soy curl|beans|lentil|chickpea|split pea/i.test(item)) return 2.18;
     if (/egg/i.test(item)) return 3.24;
     if (/cheese/i.test(item)) return 3.48;
     if (/yogurt|cottage/i.test(item)) return 4.12;
@@ -2204,7 +2344,7 @@ function Meals({
     ].filter((item):item is string=>!!item);
     const ingredients = [...new Set([...used,...dishIngredients,...allowedRecipeItems.slice(0,used.length?1:3)])].slice(0,5);
     const amountFor=(item:string)=>{
-      if(/chicken|turkey|beef|pork|fish|salmon|tuna|tofu|shrimp/i.test(item))return `4 oz ${item}`;
+      if(/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|tofu|tempeh|seitan|edamame|tvp|soy curl|plant-based/i.test(item))return `4 oz ${item}`;
       if(/egg/i.test(item))return `2 ${item}`;
       if(/rice|pasta|oat|quinoa|potato|noodle|couscous/i.test(item))return `¾ cup cooked ${item}`;
       if(/yogurt|cottage cheese|beans|lentil/i.test(item))return `¾ cup ${item}`;
@@ -2269,7 +2409,7 @@ function Meals({
       "Add the remaining ingredients one at a time, stirring between additions so everything cooks evenly.",
       "Cook until tender, browned, and safely done. Remove from heat and rest 2 minutes before serving.",
     ];
-    const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|fish|egg|tofu|yogurt|beans/i.test(item))?26:14;
+    const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|egg|tofu|tempeh|seitan|edamame|tvp|soy curl|yogurt|beans|lentil|chickpea/i.test(item))?26:14;
     const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
     return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,caloriesEstimate,proteinEstimate,flavor};
   };
