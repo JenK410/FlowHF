@@ -2464,14 +2464,14 @@ function Meals({
   };
   const activeRecipeDetails=activeRecipe?recipeFor(activeRecipe.meal):null;
   useEffect(()=>{
-    const guideLength=(activeRecipeDetails?.instructions.length||0)+(activeRecipeDetails?.cookingGuides.length||0);
+    const guideLength=activeRecipeDetails?.instructions.length||0;
     if(!recipeGuidePlaying||!guideLength)return;
     const timer=setInterval(()=>setRecipeGuideStep(current=>{
       if(current>=guideLength-1){setRecipeGuidePlaying(false);return current;}
       return current+1;
     }),5000);
     return()=>clearInterval(timer);
-  },[recipeGuidePlaying,activeRecipeDetails?.instructions.length,activeRecipeDetails?.cookingGuides.length]);
+  },[recipeGuidePlaying,activeRecipeDetails?.instructions.length]);
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
     if (!navigator.geolocation) return setLocationMessage("Location is not supported in this browser. Choose a favorite store instead.");
@@ -2483,13 +2483,15 @@ function Meals({
     );
   };
   if(activeRecipe&&activeRecipeDetails){
-    const allGuideSteps=[...activeRecipeDetails.cookingGuides,...activeRecipeDetails.instructions];
+    const allGuideSteps=activeRecipeDetails.instructions;
     const visibleGuideStep=Math.min(recipeGuideStep,Math.max(0,allGuideSteps.length-1));
+    const visualKind=/smoothie/i.test(activeRecipe.meal)?"blender":/soup|slow-simmered/i.test(activeRecipe.meal)?"pot":/sheet-pan|roasted|oven-baked|meatloaf|loaf|one-pan/i.test(activeRecipe.meal)?"oven":/wrap|taco/i.test(activeRecipe.meal)?"wrap":/omelet|pancake/i.test(activeRecipe.meal)?"griddle":/skillet|hash|scramble/i.test(activeRecipe.meal)?"skillet":/overnight oats|oatmeal|yogurt|cottage cheese|snack/i.test(activeRecipe.meal)?"chilled":"bowl";
+    const visualAction=visibleGuideStep===0?"Prepare":visibleGuideStep===allGuideSteps.length-1?"Finish & serve":"Cook & combine";
     return <div className="page recipe-detail-page">
       <button className="recipe-back" onClick={()=>{setActiveRecipe(null);setRecipeGuidePlaying(false);setRecipeGuideStep(0)}}>← Back to meal plan</button>
       <header className="recipe-detail-hero"><div><span>DAY {activeRecipe.day+1} · {['MORNING','MIDDAY','EVENING','SNACK'][activeRecipe.slot]}</span><h1>{activeRecipe.meal}</h1><p>A complete recipe built specifically for this dish—ingredients, cooking, seasoning, and assembly stay together.</p></div><div className="recipe-hero-stats"><span><b>{activeRecipeDetails.prepMinutes}</b> min prep</span><span><b>{activeRecipeDetails.cookMinutes}</b> min cook</span><span><b>{activeRecipeDetails.proteinEstimate}g</b> protein</span></div></header>
-      <section className="guided-recipe-video" aria-label={`Guided cooking video for ${activeRecipe.meal}`}>
-        <div className="recipe-video-screen"><span className="video-kicker">GUIDED COOKING VIDEO</span><div className="video-stage-icon">{recipeGuidePlaying?'♨':'▶'}</div><b>Step {visibleGuideStep+1} of {allGuideSteps.length}</b><p>{allGuideSteps[visibleGuideStep]}</p><div className="video-progress"><i style={{width:`${((visibleGuideStep+1)/Math.max(1,allGuideSteps.length))*100}%`}}/></div></div>
+      <section className="guided-recipe-video" aria-label={`Guided cooking visual for ${activeRecipe.meal}`}>
+        <div className="recipe-video-screen"><span className="video-kicker">GUIDED COOKING VISUAL</span><div className={`cooking-visual ${visualKind}`} aria-hidden="true"><div className="visual-steam"><i/><i/><i/></div><div className="visual-vessel"><i/><b/></div><div className="visual-food">{activeRecipeDetails.ingredients.slice(0,3).map(item=><span key={item}>{item.replace(/^\d+[\d\s¼½¾⅛⅓⅔.-]*\s*(oz|cup|cups|tablespoon|teaspoon|cooked|dry)?\s*/i,"")}</span>)}</div><strong>{visualAction}</strong></div><b>Step {visibleGuideStep+1} of {allGuideSteps.length}</b><p>{allGuideSteps[visibleGuideStep]}</p><div className="video-progress"><i style={{width:`${((visibleGuideStep+1)/Math.max(1,allGuideSteps.length))*100}%`}}/></div></div>
         <div className="video-controls"><button onClick={()=>setRecipeGuideStep(Math.max(0,visibleGuideStep-1))}>Previous</button><button className="primary" onClick={()=>setRecipeGuidePlaying(value=>!value)}>{recipeGuidePlaying?'Pause':'Play walkthrough'}</button><button onClick={()=>setRecipeGuideStep(Math.min(allGuideSteps.length-1,visibleGuideStep+1))}>Next</button></div>
       </section>
       <div className="recipe-detail-grid"><section><span>INGREDIENTS</span><h2>What you’ll need</h2><ul>{activeRecipeDetails.ingredients.map(item=><li key={item}>{item}</li>)}</ul></section><section><span>COOKING FIRST</span><h2>Times &amp; doneness</h2>{activeRecipeDetails.cookingGuides.length?<ol>{activeRecipeDetails.cookingGuides.map(item=><li key={item}>{item}</li>)}</ol>:<p>No separate pre-cooking is required for this dish.</p>}</section><section className="recipe-method"><span>METHOD</span><h2>Make the complete dish</h2><ol>{activeRecipeDetails.instructions.map((step,index)=><li key={step}><b>{index+1}</b><p>{step}</p></li>)}</ol></section><section><span>FLAVOR</span><h2>Season it accurately</h2><p>{activeRecipeDetails.flavor}</p><div className="recipe-nutrition"><b>Estimated nutrition</b><span>{activeRecipeDetails.caloriesEstimate} calories · {activeRecipeDetails.proteinEstimate}g protein</span><small>Estimate varies by brand and exact portion.</small></div></section></div>
