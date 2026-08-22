@@ -2346,7 +2346,7 @@ function Meals({
     name, factor:1.06, note:"Local-store estimate; verify current shelf or online price", url:`https://www.google.com/maps/search/${encodeURIComponent(name)}`, shop:`https://www.google.com/search?q=${encodeURIComponent(`${name} online grocery shopping`)}`
   };
   const baseTotal = groceryItems.reduce((sum,item)=>sum+itemPrice(item),0);
-  const storesForComparison=localStores.length?localStores.map(local=>({...chainDetails(local.name),name:local.name,address:local.address,distance:local.distance,url:`https://www.google.com/maps/search/?api=1&query=${local.latitude},${local.longitude}`,mapUrl:local.mapUrl,osmId:local.osmId})):storeCatalog;
+  const storesForComparison=localStores.length?localStores.map(local=>({...chainDetails(local.name),name:local.name,address:local.address,distance:local.distance,url:`https://www.google.com/maps/search/?api=1&query=${local.latitude},${local.longitude}`,mapUrl:local.mapUrl,osmId:local.osmId})):prefs.locationChoice==="location"?[]:storeCatalog;
   const storeEstimates = storesForComparison.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
   const estimatedTotal = storeEstimates[0]?.total || 0;
   const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
@@ -2939,6 +2939,8 @@ function Meals({
               {prefs.locationChoice==="store"&&<label>Favorite store<input placeholder="Walmart, Aldi, Kroger…" value={prefs.groceryStore||""} onChange={e=>setPrefs({...prefs,groceryStore:e.target.value})} onBlur={()=>setData({...data,mealPrefs:prefs})}/></label>}
               {locationMessage&&<p className="location-note">{locationMessage}</p>}
               {prefs.coordinates&&<div className="location-confirmation"><div><span>LOCATION USED</span><b>{detectedArea||"Current device location"}</b><small>{prefs.coordinates.accuracy?`Device accuracy: approximately ${Math.round(prefs.coordinates.accuracy)} meters. `:""}Store distance is calculated from these coordinates.</small></div><button onClick={useLocation}>Refresh precise location</button></div>}
+              {prefs.locationChoice==="location"&&!storesLoading&&!localStores.length&&<div className="local-store-unavailable"><span>LIVE STORE DATA UNAVAILABLE</span><h3>Flow won’t substitute generic stores</h3><p>The precise location is saved, but a verified store list could not be loaded. Open the exact-location map search below or retry; national examples will not be labeled as nearby.</p><div><a href={mapSearchUrl} target="_blank" rel="noreferrer">Search grocery stores at this location ↗</a><button onClick={useLocation}>Retry store lookup</button></div></div>}
+              {(storesLoading||localStores.length>0||prefs.locationChoice!=="location")&&<>
               <div className="store-results">
                 <div className="store-results-head"><div><span>{localStores.length?"LOCAL STORE RECOMMENDATIONS":"STORE RECOMMENDATIONS"}</span><h3>{storesLoading?"Finding grocery stores near you…":`${storeEstimates[0]?.name} is the best estimated value`}</h3><p>{localStores.length?`Compared across ${localStores.length} stores found near the shared location. `:"Share your location above to replace national examples with specific nearby stores. "}Open each store to confirm today’s local price, size, sale, and availability.</p></div><a className="nearby-store-link" href={mapSearchUrl} target="_blank" rel="noreferrer">View nearby stores ↗</a></div>
                 <div className="store-cards">{storeEstimates.map((store,index)=><article className={index===0?"recommended-store":""} key={`${store.name}-${"distance" in store?store.distance:index}`}>
@@ -2951,6 +2953,7 @@ function Meals({
                 </article>)}</div>
                 <details className="price-breakdown"><summary>See estimated prices for every item</summary><div>{groceryItems.map(item=><p key={item}><span>{item}</span><b>${(itemPrice(item)*storeEstimates[0].factor*(prefs.moneySaver?.94:1)).toFixed(2)}</b></p>)}</div></details>
               </div>
+              </>}
               {prefs.groceryStore&&<div className="bill-estimate"><span>YOUR SELECTED STORE</span><b>{prefs.groceryStore}</b><small>Flow will keep this preference alongside the ranked recommendations. Use the store’s site to confirm its current local total.</small><a href={`https://www.google.com/search?q=${encodeURIComponent(`${prefs.groceryStore} online grocery shopping`)}`} target="_blank" rel="noreferrer">Open {prefs.groceryStore} shopping options ↗</a></div>}
               <p className="pricing-disclosure"><b>Price accuracy:</b> These are transparent planning estimates—not live checkout quotes. Taxes, substitutions, memberships, delivery, service fees, tips, regional pricing, and product markup are not included unless shown by the retailer. Store websites provide the final current price.</p>
             </div>}

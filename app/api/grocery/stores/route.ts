@@ -8,6 +8,16 @@ const distanceMiles = (lat1:number, lon1:number, lat2:number, lon2:number) => {
 };
 
 const overpassServers=["https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.nchc.org.tw/api/interpreter"];
+async function googlePlaces(latitude:number,longitude:number){
+  const key=process.env.GOOGLE_MAPS_API_KEY;
+  if(!key)return null;
+  try{
+    const response=await fetch("https://places.googleapis.com/v1/places:searchNearby",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key,"x-goog-fieldmask":"places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.businessStatus"},body:JSON.stringify({includedTypes:["supermarket","grocery_store"],maxResultCount:20,rankPreference:"DISTANCE",locationRestriction:{circle:{center:{latitude,longitude},radius:16000}}}),signal:AbortSignal.timeout(12000)});
+    if(!response.ok)return null;
+    const data=await response.json() as {places?:Array<{id:string;displayName?:{text?:string};formattedAddress?:string;location?:{latitude:number;longitude:number};googleMapsUri?:string;businessStatus?:string}>};
+    return (data.places||[]).filter(place=>place.location&&place.displayName?.text&&place.businessStatus!=="CLOSED_PERMANENTLY").map(place=>({name:place.displayName!.text!,address:place.formattedAddress||"",latitude:place.location!.latitude,longitude:place.location!.longitude,distance:Math.round(distanceMiles(latitude,longitude,place.location!.latitude,place.location!.longitude)*10)/10,mapUrl:place.googleMapsUri||`https://www.google.com/maps/search/?api=1&query=${place.location!.latitude},${place.location!.longitude}`,osmId:`google/${place.id}`}));
+  }catch{return null}
+}
 async function lookupStores(query:string){
   for(const endpoint of overpassServers){
     try{
@@ -26,6 +36,8 @@ export async function GET(request:Request) {
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
     return Response.json({stores:[],error:"A valid location is required."},{status:400});
   }
+  const places=await googlePlaces(latitude,longitude);
+  if(places?.length)return Response.json({stores:places.slice(0,12),area:"",accuracyMeters:accuracy||null,source:"Google Places + device location",distanceMethod:"straight-line",checkedAt:new Date().toISOString()},{headers:{"cache-control":"private, max-age=300"}});
   const query=`[out:json][timeout:15];(nwr[shop=supermarket](around:16000,${latitude},${longitude});nwr[shop=grocery](around:16000,${latitude},${longitude});nwr[shop=wholesale](around:16000,${latitude},${longitude}););out center tags 55;`;
   try{
     const [body,reverseResponse]=await Promise.all([lookupStores(query),fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=12&addressdetails=1`,{headers:{"user-agent":"FlowHF/1.0 (flowhf.com)",Accept:"application/json"},signal:AbortSignal.timeout(12000)}).catch(()=>null)]);
