@@ -2191,12 +2191,36 @@ function Meals({
     {match:/banana/,calories:105,protein:1,carbs:27,fat:.4},{match:/apple/,calories:95,protein:.5,carbs:25,fat:.3},{match:/potato/,calories:160,protein:4,carbs:37,fat:.2},
     {match:/tortilla|wrap/,calories:140,protein:4,carbs:24,fat:4},{match:/avocado/,calories:240,protein:3,carbs:13,fat:22},{match:/olive oil|oil/,calories:119,protein:0,carbs:0,fat:14}
   ];
-  const estimateMealMacros=()=>{
-    const lines=mealLog.ingredients.split(/\n|,/).map(line=>line.trim()).filter(Boolean);
-    const total=lines.reduce((sum,line)=>{const item=nutrientLibrary.find(food=>food.match.test(line.toLowerCase()));if(!item)return sum;const quantity=Math.max(.25,Math.min(12,Number(line.match(/\d+(?:\.\d+)?/)?.[0]||1)));return{calories:sum.calories+item.calories*quantity,protein:sum.protein+item.protein*quantity,carbs:sum.carbs+item.carbs*quantity,fat:sum.fat+item.fat*quantity}}, {calories:0,protein:0,carbs:0,fat:0});
-    const divisor=Math.max(1,mealLog.servings);setMealLog(current=>({...current,calories:Math.round(total.calories/divisor),protein:Math.round(total.protein/divisor),carbs:Math.round(total.carbs/divisor),fat:Math.round(total.fat/divisor),source:"flow-estimate"}));setMealLogMessage(total.calories?"Flow created an editable per-serving estimate. Check package labels for the closest count.":"Add each ingredient on its own line, or enter the package-label macros below.");
+  const calculateMealMacros=()=>{
+    const sourceText=mealLog.ingredients.trim()||mealLog.name.trim();
+    const lines=sourceText.split(/\n|,/).map(line=>line.trim()).filter(Boolean);
+    let matched=0;
+    const total=lines.reduce((sum,line)=>{
+      const lower=line.toLowerCase();
+      const item=nutrientLibrary.find(food=>food.match.test(lower));
+      if(!item)return sum;
+      matched+=1;
+      const normalized=lower.replace(/[¼⅓½⅔¾⅛⅜⅝⅞]/g,value=>({"¼":"0.25","⅓":"0.333","½":"0.5","⅔":"0.667","¾":"0.75","⅛":"0.125","⅜":"0.375","⅝":"0.625","⅞":"0.875"}[value]||value));
+      const amount=Math.max(.125,Math.min(32,Number(normalized.match(/\d+(?:\.\d+)?/)?.[0]||1)));
+      let quantity=amount;
+      if(/\b(oz|ounce|ounces)\b/.test(normalized))quantity=/cheese/.test(lower)?amount:amount/3.5;
+      else if(/\b(g|gram|grams)\b/.test(normalized))quantity=amount/100;
+      else if(/\b(lb|pound|pounds)\b/.test(normalized))quantity=amount*4.536;
+      else if(/\b(cup|cups)\b/.test(normalized)){if(/beans/.test(lower))quantity=amount*2;else if(/oat/.test(lower))quantity=amount*2;else quantity=amount;}
+      else if(/\b(tbsp|tablespoon|tablespoons)\b/.test(normalized))quantity=/oil/.test(lower)?amount:amount/8;
+      else if(/\b(tsp|teaspoon|teaspoons)\b/.test(normalized))quantity=/oil/.test(lower)?amount/3:amount/24;
+      return{calories:sum.calories+item.calories*quantity,protein:sum.protein+item.protein*quantity,carbs:sum.carbs+item.carbs*quantity,fat:sum.fat+item.fat*quantity};
+    },{calories:0,protein:0,carbs:0,fat:0});
+    const divisor=Math.max(1,mealLog.servings);
+    return{matched,totalLines:lines.length,calories:Math.round(total.calories/divisor),protein:Math.round(total.protein/divisor),carbs:Math.round(total.carbs/divisor),fat:Math.round(total.fat/divisor)};
   };
-  const saveOffPlanMeal=()=>{if(!mealLog.name.trim()||mealLog.calories<=0){setMealLogMessage("Add a meal name and estimate or enter its macros first.");return}const entry:OffPlanMeal={id:`meal-${Date.now()}`,date:new Date().toISOString(),name:mealLog.name.trim(),ingredients:mealLog.ingredients.trim(),servings:mealLog.servings,calories:mealLog.calories,protein:mealLog.protein,carbs:mealLog.carbs,fat:mealLog.fat,source:mealLog.source,notes:mealLog.notes.trim()};setData(current=>({...current,offPlanMeals:[...(current.offPlanMeals||[]),entry]}));setMealLog({name:"",ingredients:"",servings:1,calories:0,protein:0,carbs:0,fat:0,source:"flow-estimate",notes:""});setMealLogMessage("Meal added to today’s macros.");};
+  const estimateMealMacros=()=>{
+    const estimate=calculateMealMacros();
+    if(!estimate.matched){setMealLogMessage("Flow needs the ingredients and portions to estimate this meal. Add each ingredient on its own line, or use package or restaurant macros.");return;}
+    setMealLog(current=>({...current,calories:estimate.calories,protein:estimate.protein,carbs:estimate.carbs,fat:estimate.fat,source:"flow-estimate"}));
+    setMealLogMessage(`Estimated per serving from ${estimate.matched} of ${estimate.totalLines} entered item${estimate.totalLines===1?"":"s"}. Review unmatched ingredients and use package labels when available.`);
+  };
+  const saveOffPlanMeal=()=>{if(!mealLog.name.trim()){setMealLogMessage("Add the meal or dish name first.");return}let values=mealLog;if(mealLog.calories<=0){const estimate=calculateMealMacros();if(!estimate.matched){setMealLogMessage("Add ingredient amounts so Flow can calculate macros before saving.");return}values={...mealLog,calories:estimate.calories,protein:estimate.protein,carbs:estimate.carbs,fat:estimate.fat,source:"flow-estimate"};}const entry:OffPlanMeal={id:`meal-${Date.now()}`,date:new Date().toISOString(),name:values.name.trim(),ingredients:values.ingredients.trim(),servings:values.servings,calories:values.calories,protein:values.protein,carbs:values.carbs,fat:values.fat,source:values.source,notes:values.notes.trim()};setData(current=>({...current,offPlanMeals:[...(current.offPlanMeals||[]),entry]}));setMealLog({name:"",ingredients:"",servings:1,calories:0,protein:0,carbs:0,fat:0,source:"flow-estimate",notes:""});setMealLogMessage("Meal added to today’s macros.");};
   useEffect(()=>{
     const timer=setTimeout(()=>setData(current=>({...current,mealPrefs:prefs})),200);
     return()=>clearTimeout(timer);
