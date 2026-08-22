@@ -26,6 +26,7 @@ type Workout = {
   exercises: Exercise[];
 };
 type HouseholdMember = { name:string; ageGroup:"Adult"|"Child"; likes:string; dislikes:string; allergies:string };
+type LiveVideoRecipe={id:string;title:string;category:string;cuisine:string;image:string;videoId:string;videoUrl:string;sourceUrl:string;ingredients:string[];ingredientNames:string[];instructions:string[];tags:string[]};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -2171,6 +2172,10 @@ function Meals({
   const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number}[]>([]);
   const [storesLoading, setStoresLoading] = useState(false);
   const [kitchenPhotos, setKitchenPhotos] = useState<{url:string;name:string}[]>([]);
+  const [liveRecipes,setLiveRecipes]=useState<LiveVideoRecipe[]>([]);
+  const [liveRecipesLoading,setLiveRecipesLoading]=useState(false);
+  const [recipeLibraryPage,setRecipeLibraryPage]=useState(0);
+  const [recipeSearch,setRecipeSearch]=useState("");
   useEffect(()=>{
     const timer=setTimeout(()=>setData(current=>({...current,mealPrefs:prefs})),200);
     return()=>clearTimeout(timer);
@@ -2186,6 +2191,20 @@ function Meals({
       }).catch(()=>setLocationMessage("Nearby stores could not be loaded right now. You can still choose a favorite store."))
       .finally(()=>setStoresLoading(false));
   },[prefs.coordinates?.latitude,prefs.coordinates?.longitude]);
+  useEffect(()=>{
+    if(mode!=="plan")return;
+    const pantry=(prefs.pantry||"").split(/,|\n/).map(item=>item.trim()).filter(Boolean);
+    const discovery=[...pantry,...prefs.likes].slice(0,8);
+    const controller=new AbortController();
+    setLiveRecipesLoading(true);
+    const params=discovery.length?`ingredients=${encodeURIComponent(discovery.join(","))}&page=${recipeLibraryPage}`:`page=${recipeLibraryPage}`;
+    fetch(`/api/recipes/search?${params}`,{signal:controller.signal})
+      .then(response=>response.json())
+      .then((result:{recipes?:LiveVideoRecipe[]})=>setLiveRecipes(current=>recipeLibraryPage?[...current,...(result.recipes||[])].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index):(result.recipes||[])))
+      .catch(error=>{if(error?.name!=="AbortError")setLiveRecipes([])})
+      .finally(()=>setLiveRecipesLoading(false));
+    return()=>controller.abort();
+  },[mode,prefs.pantry,prefs.likes.join("|"),recipeLibraryPage]);
   const toggle = (food: string, kind: "likes" | "dislikes") =>
     setPrefs((p) => {
       const other = kind === "likes" ? "dislikes" : "likes";
@@ -2206,6 +2225,12 @@ function Meals({
       [kind==="likes"?"dislikes":"likes"]:current[kind==="likes"?"dislikes":"likes"].filter(item=>item.toLowerCase()!==food.toLowerCase()),
     }));
     setCustomFood("");
+  };
+  const searchRecipeLibrary=async()=>{
+    const query=recipeSearch.trim();
+    if(!query)return;
+    setLiveRecipesLoading(true);
+    try{const response=await fetch(`/api/recipes/search?q=${encodeURIComponent(query)}`);const result=await response.json() as {recipes?:LiveVideoRecipe[]};setLiveRecipes(current=>[...(result.recipes||[]),...current].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index))}finally{setLiveRecipesLoading(false)}
   };
   const setMealDietPattern=(dietPattern:DietPattern)=>{
     const allowed=compatibleFoods(dietPattern);
@@ -2241,14 +2266,18 @@ function Meals({
     {title:"USDA Cheesy Bean Tostadas",diets:["Vegetarian","Pescatarian","Omnivore"],required:["refried beans","corn tortillas","cheddar cheese"],allergens:["milk","dairy"]},
     {title:"USDA Ground Turkey Wraps or Pinwheels",diets:["Omnivore"],required:["ground turkey","green peas","cheddar cheese","carrots","ranch dressing","whole-wheat tortillas"],allergens:["milk","dairy","egg","wheat","gluten"]},
   ];
+  const remoteMealOptions=liveRecipes.map(recipe=>({title:recipe.title,diets:["Carnivore","Omnivore","Vegetarian","Vegan","Pescatarian"],required:recipe.ingredientNames,allergens:recipe.ingredientNames}));
+  const allVideoMealOptions=[...videoMealOptions,...remoteMealOptions.filter(remote=>!videoMealOptions.some(local=>local.title.toLowerCase()===remote.title.toLowerCase()))];
   const individualNeeds=prefs.householdSameTastes===false?householdMembers:[];
   const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extrasDisliked,...individualNeeds.flatMap(member=>[member.dislikes,member.allergies])].join(" ").toLowerCase();
   const pantryText=pantryItems.join(" ").toLowerCase();
   const ketoRecipeTitles=new Set(["USDA Baked Tilapia Fish Fillets"]);
   const likedText=[...prefs.likes,prefs.extrasLiked,...individualNeeds.map(member=>member.likes)].join(" ").toLowerCase();
   const excludesAllergen=(allergen:string)=>exclusionText.includes(allergen)||(allergen==="dairy"||allergen==="milk")&&exclusionText.includes("lactose")||(allergen==="gluten"||allergen==="wheat")&&exclusionText.includes("celiac")||allergen==="fish"&&exclusionText.includes("seafood");
-  const matchScore=(option:(typeof videoMealOptions)[number])=>option.required.filter(item=>pantryText.includes(item.toLowerCase())||likedText.includes(item.toLowerCase())).length;
-  const compatibleVideoMeals=videoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoRecipeTitles.has(option.title))).sort((a,b)=>matchScore(b)-matchScore(a));
+  const prohibitedForDiet=(ingredients:string[])=>{const text=ingredients.join(" ").toLowerCase();const hasMeat=/\b(chicken|turkey|beef|pork|ham|bacon|lamb|goat|venison|sausage)\b/.test(text);const hasSeafood=/\b(fish|salmon|tuna|shrimp|prawn|cod|tilapia|sardine|crab|scallop|anchovy)\b/.test(text);const hasAnimal=/\b(egg|milk|cream|cheese|butter|yogurt|honey|gelatin)\b/.test(text);if(prefs.dietPattern==="Vegan")return hasMeat||hasSeafood||hasAnimal;if(prefs.dietPattern==="Vegetarian")return hasMeat||hasSeafood;if(prefs.dietPattern==="Pescatarian")return hasMeat;return false};
+  const ketoCompatible=(option:{title:string;required:string[]})=>ketoRecipeTitles.has(option.title)||!option.required.some(item=>/bread|flour|rice|pasta|noodle|potato|oat|quinoa|tortilla|sugar|syrup|beans|lentil|cornmeal/i.test(item));
+  const matchScore=(option:(typeof allVideoMealOptions)[number])=>option.required.filter(item=>pantryText.includes(item.toLowerCase())||likedText.includes(item.toLowerCase())).length;
+  const compatibleVideoMeals=allVideoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!prohibitedForDiet(option.required)&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoCompatible(option))).sort((a,b)=>matchScore(b)-matchScore(a));
   const pantryExactVideoMeals=compatibleVideoMeals.filter(option=>option.required.every(item=>pantryText.includes(item.toLowerCase())||pantryItems.some(p=>item.toLowerCase().includes(p.toLowerCase()))));
   const selectedVideoMeals=prefs.pantryOnly!==false&&pantryItems.length?pantryExactVideoMeals:compatibleVideoMeals;
   const rotatedVideoMeals=selectedVideoMeals.length?selectedVideoMeals.map(item=>item.title).slice(planVersion%selectedVideoMeals.length).concat(selectedVideoMeals.map(item=>item.title).slice(0,planVersion%selectedVideoMeals.length)):[];
@@ -2363,8 +2392,15 @@ function Meals({
       flavor:"Herbs de Provence season the crisp breadcrumb topping in the matching USDA demonstration."
     }
   };
+  const liveVideoRecipes:typeof verifiedVideoRecipes=Object.fromEntries(liveRecipes.map(recipe=>[recipe.title.toLowerCase(),{
+    servings:1,videoId:recipe.videoId,sourceLabel:`${recipe.cuisine} ${recipe.category} recipe · exact provider video`,sourceUrl:recipe.sourceUrl||recipe.videoUrl,
+    prepMinutes:0,cookMinutes:0,caloriesEstimate:0,proteinEstimate:0,ingredients:recipe.ingredients,
+    cookingGuides:["Follow the exact cooking times, temperatures, and doneness checks stated in the video and written method."],instructions:recipe.instructions,
+    flavor:`This ${recipe.cuisine} recipe keeps the ingredients, method, and matching demonstration together. Seasoning is included only when it appears in the source recipe.`
+  }]));
+  const recipeCatalog={...verifiedVideoRecipes,...liveVideoRecipes};
   const recipeFor = (meal: string) => {
-    const verified=verifiedVideoRecipes[meal.toLowerCase()];
+    const verified=recipeCatalog[meal.toLowerCase()];
     if(verified)return {...verified,videoUrl:`https://www.youtube-nocookie.com/embed/${verified.videoId}`,verifiedVideo:true as const};
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
     const normalized=(value:string)=>value.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
@@ -2787,7 +2823,8 @@ function Meals({
             </div>
             <button onClick={() => setMode("setup")}>Edit preferences</button>
           </section>
-          <section className="household-plan-summary"><span>PLANNING FOR</span><h3>{householdSize} {householdSize===1?"person":"people"} · {householdAdults} {householdAdults===1?"adult":"adults"}{householdChildren?` · ${householdChildren} ${householdChildren===1?"child":"children"}`:""}</h3><p>{prefs.householdSameTastes===false?"Every household member’s allergies and absolute dislikes are treated as hard exclusions. Shared likes rank recipes; individual toppings can be served separately.":"Flow uses the shared household taste profile for every recipe."} Standardized video recipes make 6 servings; make {Math.max(1,Math.ceil(householdSize/6))} {Math.ceil(householdSize/6)===1?"batch":"batches"} when feeding everyone at once.</p></section>
+          <section className="household-plan-summary"><span>PLANNING FOR</span><h3>{householdSize} {householdSize===1?"person":"people"} · {householdAdults} {householdAdults===1?"adult":"adults"}{householdChildren?` · ${householdChildren} ${householdChildren===1?"child":"children"}`:""}</h3><p>{prefs.householdSameTastes===false?"Every household member’s allergies and absolute dislikes are treated as hard exclusions. Shared likes rank recipes; individual toppings can be served separately.":"Flow uses the shared household taste profile for every recipe."} Open any recipe to see its original yield and scale quantities for everyone eating.</p></section>
+          <section className="live-recipe-library"><div><span>LIVE VIDEO RECIPE LIBRARY</span><h3>{liveRecipesLoading?"Searching exact recipe + video records…":`${liveRecipes.length} new verified matches loaded`}</h3><p>Flow searches beyond its starter recipes and only imports records where the measured ingredients, written method, dish name, and cooking video belong together.</p></div><div className="recipe-library-search"><input aria-label="Search video recipes" value={recipeSearch} onChange={e=>setRecipeSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")searchRecipeLibrary()}} placeholder="Search a dish: jerk chicken, curry, soup…"/><button onClick={searchRecipeLibrary} disabled={liveRecipesLoading||!recipeSearch.trim()}>Search recipes</button><button onClick={()=>setRecipeLibraryPage(page=>page+1)} disabled={liveRecipesLoading}>Discover more</button></div><small>Allergies, absolute dislikes, eating style, and household restrictions are applied before a result can enter your plan.</small></section>
           {(prefs.health || prefs.allergies) && (
             <div className="care-banner">
               <span>♡</span>
@@ -2833,7 +2870,7 @@ function Meals({
                         <span>
                           {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
                         </span>
-                        <b>{meal}</b>{verifiedVideoRecipes[meal.toLowerCase()]&&<em className="meal-video-badge">▶ Exact cooking video</em>}
+                        <b>{meal}</b>{recipeCatalog[meal.toLowerCase()]&&<em className="meal-video-badge">▶ Exact cooking video</em>}
                         <small>{cardRecipe.prepMinutes} min prep · {cardRecipe.cookMinutes?`${cardRecipe.cookMinutes} min cook`:`no cooking`} · {cardRecipe.proteinEstimate}g protein</small>
                         <div className="meal-actions"><button className="open-full-recipe" onClick={()=>{setActiveRecipe({meal,day,slot:j,dateLabel:dateLabel(date,true)});setRecipeGuideStep(0)}}>Full recipe &amp; video →</button>{selectedVideoMeals.length>1?<button className="swap-meal-button" aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻ <span>Swap</span></button>:<span className="repeat-meal-chip">Repeat</span>}</div>
                       </div>
