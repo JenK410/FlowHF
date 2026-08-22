@@ -2314,7 +2314,12 @@ function Meals({
   const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
   const recipeFor = (meal: string) => {
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
-    const used = allowedRecipeItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
+    const normalized=(value:string)=>value.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+    const mealWords=new Set(normalized(meal).split(" "));
+    const used = allowedRecipeItems.filter(item=>{
+      const clean=normalized(item);
+      return normalized(meal).includes(clean)||clean.split(" ").every(word=>mealWords.has(word)||mealWords.has(word.replace(/s$/,"")));
+    });
     const lower=meal.toLowerCase();
     const requestedStyle=selectedFlavorStyles[(Math.abs(meal.length+planVersion))%Math.max(1,selectedFlavorStyles.length)];
     const flavorStyle=/taco/i.test(meal)&&selectedFlavorStyles.includes("Mexican inspired")?"Mexican inspired":requestedStyle;
@@ -2342,27 +2347,35 @@ function Meals({
       /breakfast|pancake|meatloaf/.test(lower)?findAllowed(/egg/i):undefined,
       /soup|slow-simmered/.test(lower)?findAllowed(/broth/i):undefined,
     ].filter((item):item is string=>!!item);
-    const ingredients = [...new Set([...used,...dishIngredients,...allowedRecipeItems.slice(0,used.length?1:3)])].slice(0,5);
+    const fallbackIngredients=used.length||dishIngredients.length?[]:allowedRecipeItems.slice(0,Math.min(3,allowedRecipeItems.length));
+    const ingredients = [...new Set([...used,...dishIngredients,...fallbackIngredients])].slice(0,5);
     const amountFor=(item:string)=>{
       if(/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|tofu|tempeh|seitan|edamame|tvp|soy curl|plant-based/i.test(item))return `4 oz ${item}`;
       if(/egg/i.test(item))return `2 ${item}`;
-      if(/rice|pasta|oat|quinoa|potato|noodle|couscous/i.test(item))return `¾ cup cooked ${item}`;
+      if(/oat/i.test(item)&&/pancake/i.test(meal))return `½ cup finely ground ${item}`;
+      if(/oat/i.test(item)&&/overnight|oatmeal|protein oats|oat breakfast/i.test(meal))return `½ cup dry ${item}`;
+      if(/rice|pasta|quinoa|potato|noodle|couscous/i.test(item))return `¾ cup cooked ${item}`;
       if(/yogurt|cottage cheese|beans|lentil/i.test(item))return `¾ cup ${item}`;
       if(/cheese/i.test(item))return `1 oz ${item}`;
       if(/sauce|ranch|barbecue|pesto|salsa|oil/i.test(item))return `1 tablespoon ${item}`;
       if(/fruit|berries|apple|banana|mango|peach|grape/i.test(item))return `1 cup ${item}`;
       return `1 cup chopped ${item}`;
     };
-    const oven=/sheet-pan|roasted|oven-baked|meatloaf/i.test(meal);
+    const loaf=/meatloaf|lentil loaf/i.test(meal);
+    const oven=/sheet-pan|roasted|oven-baked|one-pan/i.test(meal)||loaf;
     const simmer=/slow-simmered|soup/i.test(meal);
-    const bowl=/bowl|plate|salad/i.test(meal);
+    const salad=/salad/i.test(meal);
+    const bowl=/bowl|plate/i.test(meal)||salad;
     const smoothie=/smoothie/i.test(meal);
-    const oats=/overnight oats|oatmeal/i.test(meal);
+    const oats=/overnight oats|oatmeal|protein oats|oat breakfast bowl/i.test(meal);
     const pancakes=/pancake/i.test(meal);
     const wrap=/wrap|taco/i.test(meal);
+    const omelet=/omelet/i.test(meal);
+    const yogurtCup=/yogurt|cottage cheese/i.test(meal)&&!/dip|skillet|soup|meatloaf/i.test(meal);
+    const loadedPotato=/loaded potato/i.test(meal);
     const skillet=/skillet|hash|scramble/i.test(meal);
     const prepMinutes=ingredients.length>1?10:5;
-    const cookMinutes=smoothie||oats?0:pancakes?12:oven?25:simmer?30:bowl?15:18;
+    const cookMinutes=smoothie||oats||yogurtCup?0:pancakes||omelet?12:loadedPotato?15:oven?25:simmer?30:bowl?15:18;
     const instructions=smoothie?[
       `Add ${ingredients.map(amountFor).join(", ")} to a blender, placing softer ingredients closest to the blade.`,
       "Add ¼ cup cold water at a time and blend for 30 seconds until smooth.",
@@ -2378,15 +2391,30 @@ function Meals({
       "Heat a nonstick skillet over medium-low heat. Spoon in small pancakes so they turn easily.",
       "Cook until the edges look set and bubbles appear, about 2–3 minutes, then flip once.",
       "Cook 1–2 minutes more until the centers are set; serve warm.",
+    ]:omelet?[
+      "Whisk the eggs until the whites and yolks are completely combined; prepare the cheese or other named filling separately.",
+      "Warm a nonstick skillet over medium-low heat, add the eggs, and gently pull the cooked edges toward the center.",
+      "When the top is barely glossy, place the named filling over one half and fold the other half over it.",
+      "Cook 30–60 seconds more, then slide onto a plate. The center should be set, not browned and dry.",
+    ]:yogurtCup?[
+      `Measure only the named ingredients for this chilled dish: ${ingredients.map(amountFor).join(", ")}.`,
+      "Spoon the yogurt or cottage cheese into a bowl; keep crunchy ingredients separate until serving.",
+      "Top with the named fruit, cheese, or protein without stirring if you prefer separate textures.",
+      "Serve cold immediately, or cover and refrigerate for up to one day.",
+    ]:loadedPotato?[
+      "Pierce the potato several times and microwave 5–7 minutes, turning once, until tender throughout.",
+      "Safely cook and season the named topping while the potato rests for 2 minutes.",
+      "Split the potato, fluff the center with a fork, and spoon the topping directly into the opening.",
+      "Return to the microwave for 30–60 seconds if needed, then finish with only the named sauce or seasoning.",
     ]:wrap?[
       `Prepare and safely cook the filling ingredients: ${ingredients.map(amountFor).join(", ")}.`,
       "Warm the wrap for 10–15 seconds so it folds without tearing.",
       "Layer the filling across the center, leaving a 1-inch border. Fold in the sides, then roll tightly.",
       "For a crisp finish, place seam-side down in a dry skillet for 1–2 minutes per side.",
     ]:oven?[
-      /meatloaf/i.test(meal)?"Heat the oven to 375°F. Finely chop the vegetables and combine them gently with the protein, egg, and oats; do not overmix.":"Heat the oven to 400°F. Cut the listed ingredients into even pieces so they finish together.",
-      /meatloaf/i.test(meal)?"Shape into one small loaf on a lined pan, keeping the center the same thickness as the ends.":"Arrange everything in one layer, placing the longest-cooking ingredient on the pan first.",
-      /meatloaf/i.test(meal)?"Bake until the center reaches a safe temperature, approximately 22–28 minutes.":"Roast until browned and safely cooked, turning once halfway through.",
+      loaf?"Heat the oven to 375°F. Combine only the named loaf ingredients gently; mash lentils first for a lentil loaf and do not overmix ground meat.":"Heat the oven to 400°F. Cut the listed ingredients into even pieces so they finish together.",
+      loaf?"Shape into one small, even loaf on a lined pan; do not spread the mixture like a sheet-pan dinner.":"Arrange everything in one layer, placing the longest-cooking ingredient on the pan first.",
+      loaf?"Bake until firm and safely cooked through, approximately 22–30 minutes depending on the protein.":"Roast until browned and safely cooked, turning once halfway through.",
       "Rest 3–5 minutes before slicing or serving so the juices settle.",
     ]:simmer?[
       "Chop the listed ingredients into bite-size pieces.",
@@ -2394,9 +2422,9 @@ function Meals({
       "Cover and simmer gently, adding the remaining ingredients from firmest to softest.",
       "Cook until tender and safely done. Uncover for the final 3–5 minutes if you want it thicker.",
     ]:bowl?[
-      `Prepare the components for this ${/salad/i.test(meal)?"salad":"bowl"}: ${ingredients.map(amountFor).join(", ")}.`,
-      /salad/i.test(meal)?"Cool cooked ingredients slightly, then chop everything into evenly sized bites.":"Place the starch or vegetables in the bowl first, then arrange the protein on top.",
-      /salad/i.test(meal)?"Toss gently with one tablespoon of a confirmed dressing, sauce, or a splash of water and chosen seasoning.":"Add one tablespoon of a confirmed sauce or seasoning blend and stir from the bottom up.",
+      `Prepare the components for this ${salad?"salad":"bowl"}: ${ingredients.map(amountFor).join(", ")}.`,
+      salad?"Cool cooked ingredients completely, then chop everything into evenly sized bites so the greens do not wilt.":"Place the starch or vegetables in the bowl first, then arrange the protein on top.",
+      salad?"Toss gently with one tablespoon of a confirmed dressing; do not heat after adding the greens.":"Add one tablespoon of a confirmed sauce or seasoning blend and stir from the bottom up.",
       "Taste, adjust the seasoning in small pinches, and serve at the temperature you prefer.",
     ]:skillet?[
       `Chop and measure the ingredients for this skillet: ${ingredients.map(amountFor).join(", ")}.`,
