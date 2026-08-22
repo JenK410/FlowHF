@@ -1966,7 +1966,20 @@ function Meals({
   const [planVersion, setPlanVersion] = useState(0);
   const [showGrocery, setShowGrocery] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
+  const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number}[]>([]);
+  const [storesLoading, setStoresLoading] = useState(false);
   const [kitchenPhotos, setKitchenPhotos] = useState<{url:string;name:string}[]>([]);
+  useEffect(()=>{
+    if(!prefs.coordinates)return;
+    setStoresLoading(true);
+    fetch(`/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}`)
+      .then(response=>response.json())
+      .then((result:{stores?:typeof localStores;error?:string})=>{
+        setLocalStores(result.stores||[]);
+        setLocationMessage(result.stores?.length?`Found ${result.stores.length} grocery stores near you.`:(result.error||"No nearby stores were found. You can still choose a favorite store."));
+      }).catch(()=>setLocationMessage("Nearby stores could not be loaded right now. You can still choose a favorite store."))
+      .finally(()=>setStoresLoading(false));
+  },[prefs.coordinates?.latitude,prefs.coordinates?.longitude]);
   const toggle = (food: string, kind: "likes" | "dislikes") =>
     setPrefs((p) => {
       const other = kind === "likes" ? "dislikes" : "likes";
@@ -2074,14 +2087,28 @@ function Meals({
     {name:"Target", factor:1.08, note:"Convenient pickup; Circle offers can help", url:"https://www.target.com/store-locator/find-stores", shop:"https://www.target.com/c/grocery/-/N-5xt1a"},
     {name:"Instacart", factor:1.13, note:"Convenient comparison; fees and markups may apply", url:"https://www.instacart.com/store", shop:"https://www.instacart.com/"},
   ];
+  const chainDetails=(name:string)=>storeCatalog.find(store=>name.toLowerCase().includes(store.name.toLowerCase()))||{
+    name, factor:1.06, note:"Local-store estimate; verify current shelf or online price", url:`https://www.google.com/maps/search/${encodeURIComponent(name)}`, shop:`https://www.google.com/search?q=${encodeURIComponent(`${name} online grocery shopping`)}`
+  };
   const baseTotal = groceryItems.reduce((sum,item)=>sum+itemPrice(item),0);
-  const storeEstimates = storeCatalog.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
+  const storesForComparison=localStores.length?localStores.map(local=>({...chainDetails(local.name),name:local.name,address:local.address,distance:local.distance,url:`https://www.google.com/maps/search/?api=1&query=${local.latitude},${local.longitude}`})):storeCatalog;
+  const storeEstimates = storesForComparison.map(store=>({...store,total:Math.round(baseTotal*store.factor*(prefs.moneySaver?.94:1)*100)/100})).sort((a,b)=>a.total-b.total);
   const estimatedTotal = storeEstimates[0]?.total || 0;
   const mapSearchUrl = prefs.coordinates ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z` : "https://www.google.com/maps/search/grocery+stores/";
   const recipeFor = (meal: string) => {
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
     const used = allowedRecipeItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
-    const ingredients = used.length ? used : allowedRecipeItems.slice(0, Math.min(3, allowedRecipeItems.length));
+    const lower=meal.toLowerCase();
+    const findAllowed=(pattern:RegExp)=>allowedRecipeItems.find(item=>pattern.test(item));
+    const dishIngredients=prefs.pantryOnly!==false?[]:[
+      /oat|pancake/.test(lower)?findAllowed(/oat/i):undefined,
+      /wrap|taco/.test(lower)?findAllowed(/wrap/i):undefined,
+      /smoothie|yogurt|oat|pancake/.test(lower)?findAllowed(/fruit|berries|apple|banana|mango|peach|grape/i):undefined,
+      /smoothie|yogurt|creamy|dip/.test(lower)?findAllowed(/yogurt/i):undefined,
+      /breakfast|pancake|meatloaf/.test(lower)?findAllowed(/egg/i):undefined,
+      /soup|slow-simmered/.test(lower)?findAllowed(/broth/i):undefined,
+    ].filter((item):item is string=>!!item);
+    const ingredients = [...new Set([...used,...dishIngredients,...allowedRecipeItems.slice(0,used.length?1:3)])].slice(0,5);
     const amountFor=(item:string)=>{
       if(/chicken|turkey|beef|pork|fish|salmon|tuna|tofu|shrimp/i.test(item))return `4 oz ${item}`;
       if(/egg/i.test(item))return `2 ${item}`;
@@ -2092,26 +2119,56 @@ function Meals({
       if(/fruit|berries|apple|banana|mango|peach|grape/i.test(item))return `1 cup ${item}`;
       return `1 cup chopped ${item}`;
     };
-    const oven=/sheet-pan|roasted|oven-baked/i.test(meal);
+    const oven=/sheet-pan|roasted|oven-baked|meatloaf/i.test(meal);
     const simmer=/slow-simmered|soup/i.test(meal);
-    const bowl=/bowl|plate/i.test(meal);
+    const bowl=/bowl|plate|salad/i.test(meal);
+    const smoothie=/smoothie/i.test(meal);
+    const oats=/overnight oats|oatmeal/i.test(meal);
+    const pancakes=/pancake/i.test(meal);
+    const wrap=/wrap|taco/i.test(meal);
+    const skillet=/skillet|hash|scramble/i.test(meal);
     const prepMinutes=ingredients.length>1?10:5;
-    const cookMinutes=oven?25:simmer?30:bowl?15:18;
-    const instructions=oven?[
-      "Heat the oven to 400°F. Line a sheet pan or lightly coat it with cooking spray if that is in your kitchen.",
-      "Cut the listed ingredients into even pieces. Place the longest-cooking ingredient on the pan first.",
-      "Add the remaining ingredients, spread everything into one layer, and use only the seasonings you selected.",
-      "Roast until browned and safely cooked, turning once halfway through. Rest 3 minutes before serving.",
+    const cookMinutes=smoothie||oats?0:pancakes?12:oven?25:simmer?30:bowl?15:18;
+    const instructions=smoothie?[
+      `Add ${ingredients.map(amountFor).join(", ")} to a blender, placing softer ingredients closest to the blade.`,
+      "Add ¼ cup cold water at a time and blend for 30 seconds until smooth.",
+      "Scrape the sides, blend again, and adjust thickness with a spoonful of water.",
+      "Pour into a chilled glass and serve immediately.",
+    ]:oats?[
+      `Stir ${ingredients.map(amountFor).join(", ")} together in a jar or covered bowl.`,
+      "Add ½ cup water or milk only if it appears in your kitchen list, then stir until no dry oat pockets remain.",
+      "Cover and refrigerate at least 6 hours so the oats soften and thicken.",
+      "Stir before serving; enjoy cold or warm gently for 60–90 seconds.",
+    ]:pancakes?[
+      `Mash or finely chop the fruit, then combine it with ${ingredients.map(amountFor).join(", ")} to make a thick, spoonable batter.`,
+      "Heat a nonstick skillet over medium-low heat. Spoon in small pancakes so they turn easily.",
+      "Cook until the edges look set and bubbles appear, about 2–3 minutes, then flip once.",
+      "Cook 1–2 minutes more until the centers are set; serve warm.",
+    ]:wrap?[
+      `Prepare and safely cook the filling ingredients: ${ingredients.map(amountFor).join(", ")}.`,
+      "Warm the wrap for 10–15 seconds so it folds without tearing.",
+      "Layer the filling across the center, leaving a 1-inch border. Fold in the sides, then roll tightly.",
+      "For a crisp finish, place seam-side down in a dry skillet for 1–2 minutes per side.",
+    ]:oven?[
+      /meatloaf/i.test(meal)?"Heat the oven to 375°F. Finely chop the vegetables and combine them gently with the protein, egg, and oats; do not overmix.":"Heat the oven to 400°F. Cut the listed ingredients into even pieces so they finish together.",
+      /meatloaf/i.test(meal)?"Shape into one small loaf on a lined pan, keeping the center the same thickness as the ends.":"Arrange everything in one layer, placing the longest-cooking ingredient on the pan first.",
+      /meatloaf/i.test(meal)?"Bake until the center reaches a safe temperature, approximately 22–28 minutes.":"Roast until browned and safely cooked, turning once halfway through.",
+      "Rest 3–5 minutes before slicing or serving so the juices settle.",
     ]:simmer?[
       "Chop the listed ingredients into bite-size pieces.",
       "Add the longest-cooking ingredient to a saucepan with ½ cup water or broth only if it is in your kitchen.",
       "Cover and simmer gently, adding the remaining ingredients from firmest to softest.",
       "Cook until tender and safely done. Uncover for the final 3–5 minutes if you want it thicker.",
     ]:bowl?[
-      "Prepare each listed ingredient separately using the safe cooking method you prefer.",
-      "Measure the cooked ingredients into a bowl or onto a plate.",
-      "Add only confirmed sauces or seasonings, starting with a small amount.",
-      "Taste, adjust, and serve warm or chilled according to your texture preference.",
+      `Prepare the components for this ${/salad/i.test(meal)?"salad":"bowl"}: ${ingredients.map(amountFor).join(", ")}.`,
+      /salad/i.test(meal)?"Cool cooked ingredients slightly, then chop everything into evenly sized bites.":"Place the starch or vegetables in the bowl first, then arrange the protein on top.",
+      /salad/i.test(meal)?"Toss gently with one tablespoon of a confirmed dressing, sauce, or a splash of water and chosen seasoning.":"Add one tablespoon of a confirmed sauce or seasoning blend and stir from the bottom up.",
+      "Taste, adjust the seasoning in small pinches, and serve at the temperature you prefer.",
+    ]:skillet?[
+      `Chop and measure the ingredients for this skillet: ${ingredients.map(amountFor).join(", ")}.`,
+      "Heat a skillet over medium heat. Cook the protein first, breaking it into even pieces where appropriate.",
+      "Add firm vegetables before softer ingredients; stir every 1–2 minutes for even browning.",
+      "Fold in the remaining ingredient, cook until everything is safely done, then rest 2 minutes before serving.",
     ]:[
       "Cut the listed ingredients into even, bite-size pieces.",
       "Warm a skillet over medium heat. Add the ingredient that takes longest to cook.",
@@ -2433,10 +2490,11 @@ function Meals({
               {prefs.locationChoice==="store"&&<label>Favorite store<input placeholder="Walmart, Aldi, Kroger…" value={prefs.groceryStore||""} onChange={e=>setPrefs({...prefs,groceryStore:e.target.value})} onBlur={()=>setData({...data,mealPrefs:prefs})}/></label>}
               {locationMessage&&<p className="location-note">{locationMessage}</p>}
               <div className="store-results">
-                <div className="store-results-head"><div><span>STORE RECOMMENDATIONS</span><h3>{storeEstimates[0]?.name} is the best estimated value</h3><p>Compared for this exact grocery list using typical package prices. Open each store to confirm today’s local price, size, sale, and availability.</p></div><a className="nearby-store-link" href={mapSearchUrl} target="_blank" rel="noreferrer">View nearby stores ↗</a></div>
-                <div className="store-cards">{storeEstimates.map((store,index)=><article className={index===0?"recommended-store":""} key={store.name}>
+                <div className="store-results-head"><div><span>{localStores.length?"LOCAL STORE RECOMMENDATIONS":"STORE RECOMMENDATIONS"}</span><h3>{storesLoading?"Finding grocery stores near you…":`${storeEstimates[0]?.name} is the best estimated value`}</h3><p>{localStores.length?`Compared across ${localStores.length} stores found near the shared location. `:"Share your location above to replace national examples with specific nearby stores. "}Open each store to confirm today’s local price, size, sale, and availability.</p></div><a className="nearby-store-link" href={mapSearchUrl} target="_blank" rel="noreferrer">View nearby stores ↗</a></div>
+                <div className="store-cards">{storeEstimates.map((store,index)=><article className={index===0?"recommended-store":""} key={`${store.name}-${"distance" in store?store.distance:index}`}>
                   {index===0&&<span className="best-store-badge">CHEAPEST ESTIMATE</span>}
                   <div className="store-card-title"><h4>{store.name}</h4><b>${store.total.toFixed(2)}</b></div>
+                  {"distance" in store&&<small className="local-store-distance">{store.distance} miles away{"address" in store&&store.address?` · ${store.address}`:""}</small>}
                   <p>{store.note}</p>
                   <small>{groceryItems.length} items · about ${(store.total/Math.max(1,groceryItems.length)).toFixed(2)} per item</small>
                   <div><a href={store.shop} target="_blank" rel="noreferrer">Shop {store.name} ↗</a><a href={store.url} target="_blank" rel="noreferrer">Find a store</a></div>
