@@ -2190,14 +2190,6 @@ function Meals({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const pantryItems = (prefs.pantry || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
-  const defaultProtein=prefs.dietPattern==="Vegan"?"tofu":prefs.dietPattern==="Pescatarian"?"salmon":prefs.dietPattern==="Vegetarian"?"eggs":"chicken";
-  const protein = prefs.likes.find((x) => foodGroups[0].foods.includes(x)) || defaultProtein;
-  const fruit =
-    prefs.likes.find((x) => foodGroups[2].foods.includes(x)) || "berries";
-  const veg =
-    prefs.likes.find((x) => foodGroups[1].foods.includes(x)) || "carrots";
-  const starch =
-    prefs.likes.find((x) => foodGroups[3].foods.includes(x)) || "rice";
   const weightKg = prefs.weight
     ? prefs.weightUnit === "kg"
       ? prefs.weight
@@ -2212,70 +2204,26 @@ function Meals({
   const weeklyChange = weightChange && targetWeeks ? weightChange/targetWeeks : 0;
   const weightUnitLabel = prefs.weightUnit || "lb";
   const paceNeedsCare = weeklyChange > (prefs.weightUnit === "kg" ? .9 : 2);
-  const preferredFoods = [protein, starch, veg, fruit];
-  const planIngredients = pantryItems.length ? pantryItems : preferredFoods;
-  const dayTemplates = [
-    [prefs.dietPattern!=="Carnivore"&&prefs.dietPattern!=="Vegan"?"Oven-Baked Pancakes With Spiced Pears":`Creamy ${fruit} overnight oats`, `${planIngredients[0]} & ${planIngredients[1] || starch} power bowl`, prefs.dietPattern==="Pescatarian"?"USDA Baked Tilapia Fish Fillets":`Sheet-pan ${planIngredients[0]} with ${planIngredients[2] || veg}`, "Greek yogurt + fruit"],
-    [`${protein} breakfast wrap`, `${planIngredients[1] || protein} crunch salad`, `Cozy ${planIngredients[0]} and ${starch} skillet`, `${fruit} smoothie`],
-    [`${fruit} oat pancakes`, `${planIngredients[0]} & cucumber rice bowl`, `Simple ${planIngredients[1] || protein}, potato & ${veg} plate`, "Apple + yogurt"],
-    [`Savory ${planIngredients[0]} breakfast bowl`, `Leftover ${planIngredients[1] || protein} wrap`, `${protein} taco skillet`, "Cottage cheese + fruit"],
-    [`${fruit} yogurt crunch`, `${planIngredients[2] || veg} and ${protein} soup`, `Grandma Flow ${protein} meatloaf plate`, "Seasoned popcorn + yogurt"],
-    [`Protein oatmeal with ${fruit}`, `${planIngredients[0]} loaded potato`, `One-pan ${protein}, ${starch} & ${veg}`, "Fruit + cheese"],
-    [`Egg and ${veg} breakfast`, "Use-it-up kitchen bowl", `Slow-simmered ${protein} and ${veg}`, "Greek yogurt dip + vegetables"],
+  const videoMealOptions=[
+    {title:"USDA Baked Tofu Bites",diets:["Vegan","Vegetarian","Pescatarian","Omnivore"],required:["tofu","hoisin sauce","soy sauce","whole-wheat flour","cornmeal"],allergens:["soy","wheat","gluten"]},
+    {title:"Oven-Baked Pancakes With Spiced Pears",diets:["Vegetarian","Pescatarian","Omnivore"],required:["whole-wheat pancake mix","pears","cornstarch","pumpkin pie spice","vanilla"],allergens:["wheat","gluten"]},
+    {title:"USDA Baked Tilapia Fish Fillets",diets:["Carnivore","Pescatarian","Omnivore"],required:["tilapia","breadcrumbs","mayonnaise","herbs de provence"],allergens:["fish","egg","wheat","gluten"]},
+    {title:"USDA Baked Carrot Fries With Yogurt-Sunflower Seed Butter Dip",diets:["Vegetarian","Pescatarian","Omnivore"],required:["greek yogurt","sunflower seed butter","carrots","canola oil"],allergens:["milk","dairy","sunflower"]},
+    {title:"USDA Fresh Veggie Wraps",diets:["Vegetarian","Pescatarian","Omnivore"],required:["tomatoes","cream cheese","whole-wheat tortillas","romaine lettuce","red bell pepper","cucumber"],allergens:["milk","dairy","wheat","gluten"]},
+    {title:"USDA Berry Medley and Quinoa Breakfast Bake",diets:["Vegetarian","Pescatarian","Omnivore"],required:["quinoa","oats","brown sugar","cinnamon","milk","vanilla","berries"],allergens:["milk","dairy"]},
+    {title:"USDA Cheesy Bean Tostadas",diets:["Vegetarian","Pescatarian","Omnivore"],required:["refried beans","corn tortillas","cheddar cheese"],allergens:["milk","dairy"]},
+    {title:"USDA Ground Turkey Wraps or Pinwheels",diets:["Omnivore"],required:["ground turkey","green peas","cheddar cheese","carrots","ranch dressing","whole-wheat tortillas"],allergens:["milk","dairy","egg","wheat","gluten"]},
   ];
-  const ketoTemplates = [
-    [`${protein} and egg breakfast skillet`, `${protein} lettuce-style bowl with ${veg}`, `Sheet-pan ${protein} and ${veg}`, "Cheese and cucumber snack"],
-    ["Egg and cheese breakfast plate", `${protein} and ${veg} chopped bowl`, `Creamy ${protein} and ${veg} skillet`, "Greek yogurt portion"],
-    [`${protein} breakfast scramble`, `${protein} stuffed ${veg} plate`, `Roasted ${protein} with ${veg}`, "Cheese roll-ups"],
-    ["Savory egg breakfast bowl", `${protein} and crunchy ${veg} plate`, `${protein} taco-style lettuce bowl`, "Cottage cheese portion"],
-    ["Egg and vegetable skillet", `${protein} and ${veg} soup`, `Grandma Flow ${protein} meatloaf with ${veg}`, "Greek yogurt dip and vegetables"],
-    [`Protein-forward ${protein} breakfast`, `${protein} loaded ${veg} bowl`, `One-pan ${protein} and ${veg}`, "Egg and cheese snack"],
-    [`Egg and ${veg} breakfast`, `${protein} use-it-up salad`, `Slow-simmered ${protein} and ${veg}`, "Cheese and vegetables"],
-  ];
-  const veganTemplates=[
-    [`${fruit} oat breakfast bowl`,"USDA Baked Tofu Bites",`Sheet-pan ${protein} with ${veg}`,`${fruit} smoothie`],
-    [`Savory ${protein} breakfast hash`,`${protein} crunch salad`,`Cozy ${protein} and ${starch} skillet`,`${fruit} with oat yogurt`],
-    [`${fruit} oat pancakes`,`${protein} and cucumber rice bowl`,`${protein}, potato and ${veg} plate`,`Hummus and vegetables`],
-    [`Warm ${protein} breakfast bowl`,`Leftover ${protein} wrap`,`${protein} taco skillet`,`${fruit} smoothie`],
-    [`${fruit} oat yogurt crunch`,`${veg} and ${protein} soup`,`Grandma Flow lentil loaf plate`,`Seasoned popcorn`],
-    [`Protein oats with ${fruit}`,`${protein} loaded potato`,`One-pan ${protein}, ${starch} and ${veg}`,`Fruit and nuts`],
-    [`Tofu and ${veg} breakfast scramble`,`Use-it-up kitchen bowl`,`Slow-simmered ${protein} and ${veg}`,`Hummus and vegetables`],
-  ];
-  const carnivoreTemplates=[
-    [`Egg and ${protein} breakfast skillet`,`${protein} and cheese plate`,`Roasted ${protein} with eggs`,`Greek yogurt`],
-    [`Savory egg bowl`,`${protein} roll-ups`,`Pan-seared ${protein} with cottage cheese`,`Cheese crisps`],
-    [`Egg and cheese omelet`,`${protein} protein bowl`,`Slow-roasted ${protein}`,`Greek yogurt`],
-    [`${protein} breakfast scramble`,`Leftover ${protein} plate`,`${protein} and egg skillet`,`Cottage cheese`],
-    [`Greek yogurt breakfast`,`${protein} and cheese bowl`,`Grandma Flow ${protein} meatloaf`,`Hard-boiled eggs`],
-    [`Egg and ${protein} plate`,`${protein} with cottage cheese`,`One-pan ${protein} and eggs`,`Cheese roll-ups`],
-    [`Cheese omelet`,`Use-it-up protein bowl`,`Slow-simmered ${protein}`,`Greek yogurt`],
-  ];
-  const pantryMeal = (index: number) => pantryItems[(index + planVersion) % pantryItems.length];
-  const pantryDish = (day: number, meal: number) => {
-    const first = pantryMeal(day * 2 + meal);
-    if (pantryItems.length === 1) {
-      const singleStyles = ["Crispy roasted", "Pan-seared", "Slow-simmered", "Oven-baked", "Warm chopped", "Skillet-style", "Simply seasoned"];
-      return `${singleStyles[(day + meal + planVersion) % singleStyles.length]} ${first}`;
-    }
-    const second = pantryMeal(day * 2 + meal + 1);
-    const third = pantryItems.length > 2 ? pantryMeal(day * 2 + meal + 2) : "";
-    const styles = [
-      `${first} and ${second} skillet`,
-      `${first}-${second} power bowl`,
-      `Sheet-pan ${first} with ${second}`,
-      `Warm ${first} and ${second} hash`,
-      `Slow-simmered ${first} with ${second}`,
-      `Crispy ${first} and ${second} plate`,
-      `${first} with a ${second} topping`,
-    ];
-    const title = styles[(day + meal + planVersion) % styles.length];
-    return third && meal % 2 === 1 ? `${title} and ${third}` : title;
-  };
-  const pantryOnlyDays = pantryItems.length ? Array.from({length: 7}, (_, day) =>
-    Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => pantryDish(day, meal))) : [];
-  const selectedTemplates = prefs.dietPattern==="Carnivore"?carnivoreTemplates:prefs.dietPattern==="Vegan"?veganTemplates:prefs.macroApproach==="keto" ? ketoTemplates : dayTemplates;
-  const expandedDays = planVersion % 2 ? [...selectedTemplates.slice(3), ...selectedTemplates.slice(0, 3)] : selectedTemplates;
-  const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
+  const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extraDislikes].join(" ").toLowerCase();
+  const pantryText=pantryItems.join(" ").toLowerCase();
+  const ketoRecipeTitles=new Set(["USDA Baked Tilapia Fish Fillets"]);
+  const likedText=[...prefs.likes,prefs.extraLikes].join(" ").toLowerCase();
+  const excludesAllergen=(allergen:string)=>exclusionText.includes(allergen)||(allergen==="dairy"||allergen==="milk")&&exclusionText.includes("lactose")||(allergen==="gluten"||allergen==="wheat")&&exclusionText.includes("celiac")||allergen==="fish"&&exclusionText.includes("seafood");
+  const compatibleVideoMeals=videoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoRecipeTitles.has(option.title))).sort((a,b)=>b.required.filter(item=>likedText.includes(item)).length-a.required.filter(item=>likedText.includes(item)).length);
+  const pantryExactVideoMeals=compatibleVideoMeals.filter(option=>option.required.every(item=>pantryText.includes(item.toLowerCase())||pantryItems.some(p=>item.toLowerCase().includes(p.toLowerCase()))));
+  const selectedVideoMeals=prefs.pantryOnly!==false&&pantryItems.length?pantryExactVideoMeals:compatibleVideoMeals;
+  const rotatedVideoMeals=selectedVideoMeals.length?selectedVideoMeals.map(item=>item.title).slice(planVersion%selectedVideoMeals.length).concat(selectedVideoMeals.map(item=>item.title).slice(0,planVersion%selectedVideoMeals.length)):[];
+  const days=Array.from({length:7},(_,day)=>Array.from({length:Math.min(4,Math.max(3,prefs.mealsPerDay||3))},(_,slot)=>rotatedVideoMeals[(day*(prefs.mealsPerDay||3)+slot)%Math.max(1,rotatedVideoMeals.length)]).filter(Boolean));
   const flavorPantry:Record<string,string[]>={
     "Southern & soul-food inspired":["smoked paprika","garlic powder","onion powder","dried thyme"],
     "Mexican inspired":["chili powder","ground cumin","dried oregano","lime"],
@@ -2286,7 +2234,7 @@ function Meals({
   };
   const selectedFlavorStyles=prefs.flavorStyles||[];
   const seasoningGroceries=prefs.pantryOnly===false&&(prefs.seasons||prefs.learnSpices)?[...new Set(selectedFlavorStyles.flatMap(style=>flavorPantry[style]||[]))]:[];
-  const dietStaples=prefs.dietPattern==="Carnivore"?[protein,"eggs","cheese","Greek yogurt", "cottage cheese"]:prefs.dietPattern==="Vegan"?[protein,starch,veg,fruit,"oats","hummus","onion","garlic","low-sodium vegetable broth","whole-grain wraps"]:prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
+  const dietStaples=[...new Set(selectedVideoMeals.flatMap(recipe=>recipe.required))];
   const staples = [...dietStaples,...seasoningGroceries];
   const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const itemPrice = (item:string) => {
@@ -2321,6 +2269,46 @@ function Meals({
     ingredients:string[];prepMinutes:number;cookMinutes:number;instructions:string[];cookingGuides:string[];
     caloriesEstimate:number;proteinEstimate:number;flavor:string;servings:number;videoId:string;sourceLabel:string;sourceUrl:string;
   }>={
+    "usda berry medley and quinoa breakfast bake":{
+      servings:6,videoId:"6sPQaYho6Nc",sourceLabel:"Official USDA Food and Nutrition Service standardized recipe video",sourceUrl:"https://www.fns.usda.gov/tn/cacfp/cooking-video/berry-medley-quinoa-breakfast-bake-ages-6-18",
+      prepMinutes:10,cookMinutes:30,caloriesEstimate:318,proteinEstimate:10,
+      ingredients:["Nonstick cooking spray","½ cup dry quinoa, rinsed","1 cup dry rolled oats (not quick)","¼ cup packed brown sugar","½ teaspoon ground cinnamon","¼ teaspoon table salt","2½ cups low-fat 1% milk","½ teaspoon vanilla extract","6 cups frozen unsweetened blueberries, blackberries, and raspberries"],
+      cookingGuides:["Bake at 400°F for 25–30 minutes, until the quinoa is cooked.","Heat to at least 140°F for 15 seconds, then rest 5 minutes."],
+      instructions:["Heat the oven to 400°F and coat an 8-inch square baking dish with nonstick spray.","Combine the rinsed quinoa, oats, brown sugar, cinnamon, salt, milk, vanilla, and frozen berries.","Pour the mixture into the prepared baking dish.","Bake for 25–30 minutes, until the quinoa is cooked and the center reaches at least 140°F.","Stir carefully, rest for 5 minutes, and divide into 6 portions. Serve warm or chill at 40°F or lower."],
+      flavor:"Cinnamon, vanilla, and mixed berries create the exact warm breakfast bake demonstrated in the USDA video."
+    },
+    "usda cheesy bean tostadas":{
+      servings:6,videoId:"2HFDipwwJvk",sourceLabel:"Official USDA Food and Nutrition Service standardized recipe video",sourceUrl:"https://www.fns.usda.gov/tn/cacfp/cooking-video/cheesy-bean-tostada-ages-6-18",
+      prepMinutes:5,cookMinutes:7,caloriesEstimate:167,proteinEstimate:9,
+      ingredients:["1½ cups fat-free low-sodium refried beans","12 corn tortillas (at least ½ ounce each)","¾ cup shredded reduced-fat cheddar cheese"],
+      cookingGuides:["Bake at 400°F for 7 minutes, until the cheese melts.","Heat to at least 140°F for 15 seconds and serve immediately."],
+      instructions:["Heat the oven to 400°F and arrange the tortillas on 2 ungreased baking sheets.","Spread 2 tablespoons refried beans over each tortilla.","Sprinkle 1 tablespoon shredded cheddar evenly over the beans on each tortilla.","Bake for 7 minutes, until the cheese melts and the tostadas reach at least 140°F.","Serve 2 tostadas per person for 6 total servings."],
+      flavor:"Creamy beans and melted cheddar make the simple three-ingredient tostadas shown in the matching USDA demonstration."
+    },
+    "usda ground turkey wraps or pinwheels":{
+      servings:6,videoId:"_wS7POiLcxI",sourceLabel:"Official USDA Food and Nutrition Service standardized recipe video",sourceUrl:"https://www.fns.usda.gov/tn/cacfp/cooking-video/ground-turkey-wraps-ages-6-18",
+      prepMinutes:25,cookMinutes:12,caloriesEstimate:332,proteinEstimate:25,
+      ingredients:["13 ounces 93% lean ground turkey, thawed","2 cups frozen green peas, thawed and drained","¾ cup shredded reduced-fat cheddar cheese","1½ cups fresh shredded carrots","¾ cup fat-free ranch dressing","6 whole-wheat 10-inch tortillas"],
+      cookingGuides:["Brown the turkey over medium-high heat for about 10 minutes, until it reaches 165°F for 15 seconds.","Serve immediately or keep the finished wraps at 140°F or higher."],
+      instructions:["Brown the ground turkey in a small skillet over medium-high heat for about 10 minutes, until it reaches 165°F. Cool for 5 minutes.","Stack the tortillas with damp paper towels between them, cover with another damp towel, and microwave for 30 seconds.","Combine the peas, cooked turkey, cheese, carrots, and ranch dressing.","Place ¾ cup filling in the center of each tortilla and roll tightly.","Cut each wrap into pinwheels or halves and serve one wrap per person."],
+      flavor:"Savory turkey, cheddar, ranch, peas, and carrots follow the colorful filling demonstrated in the exact USDA video."
+    },
+    "usda baked carrot fries with yogurt-sunflower seed butter dip":{
+      servings:6,videoId:"OJbdeH9V4E8",sourceLabel:"Official USDA Food and Nutrition Service standardized recipe video",sourceUrl:"https://www.nutrition.gov/recipes/baked-carrot-fries-yogurt-sunflower-seed-butter-dip",
+      prepMinutes:5,cookMinutes:20,caloriesEstimate:206,proteinEstimate:9,
+      ingredients:["1⅝ cups nonfat plain Greek yogurt","⅜ cup sunflower seed butter","6 cups fresh baby carrots (about 1 pound 10 ounces)","¼ teaspoon table salt","2¼ teaspoons canola oil"],
+      cookingGuides:["Bake at 400°F for 20 minutes, until lightly browned on the bottom.","Heat carrots to at least 140°F for 15 seconds; keep the dip at 40°F or lower."],
+      instructions:["Heat the oven to 400°F.","Mix the yogurt and sunflower seed butter until smooth, then refrigerate the dip at 40°F or lower.","Toss the carrots with the salt and canola oil.","Spread the carrots in one layer on a baking sheet and bake for 20 minutes, until lightly browned on the bottom.","Serve each of 6 portions with ¾ cup carrot fries and ⅓ cup dip."],
+      flavor:"Roasting sweetens the carrots while sunflower seed butter makes the cool yogurt dip savory and nutty, following the matching USDA demonstration."
+    },
+    "usda fresh veggie wraps":{
+      servings:6,videoId:"fPDIYFPAIz0",sourceLabel:"Official USDA Food and Nutrition Service standardized recipe video",sourceUrl:"https://www.fns.usda.gov/tn/cacfp/cooking-video/fresh-veggie-wraps-ages-6-18",
+      prepMinutes:20,cookMinutes:0,caloriesEstimate:149,proteinEstimate:6,
+      ingredients:["¼ cup low-sodium canned diced tomatoes, drained","2 tablespoons reduced-fat cream cheese","6 whole-wheat 8-inch tortillas","3 cups fresh chopped romaine lettuce","1 cup plus 2 tablespoons fresh red bell pepper strips","2¼ cups fresh unpeeled cucumber slices"],
+      cookingGuides:["No cooking is required.","Serve immediately or keep every component at 40°F or lower."],
+      instructions:["Wash the fresh vegetables under running water and prepare them as listed.","Mash the drained tomatoes and cream cheese together with a fork.","Spread 1 tablespoon tomato-cream cheese mixture down the middle of each tortilla.","Top each with ½ cup romaine, 3 tablespoons bell pepper, and 6 tablespoons cucumber.","Roll into an open wrap, place seam-side down, cut in half, and serve 2 halves per person."],
+      flavor:"Tomato blended into cream cheese gives the crisp vegetables a light, savory spread exactly as demonstrated in the USDA recipe."
+    },
     "oven-baked pancakes with spiced pears":{
       servings:6,videoId:"HmrapiLS9mQ",sourceLabel:"Official USDA Food and Nutrition Service recipe video",sourceUrl:"https://www.youtube.com/watch?v=HmrapiLS9mQ",
       prepMinutes:10,cookMinutes:52,caloriesEstimate:177,proteinEstimate:4,
@@ -2775,8 +2763,9 @@ function Meals({
               </p>
             </div>
           )}
-          {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Using your ${prefs.pantry.split(",").slice(0,4).join(", ")}, start with a flexible bowl, skillet, soup, wrap, or sheet-pan meal.`:"We’ll adapt the meal idea you shared."}</p><div><b>Healthier, still delicious</b><small>Use Greek yogurt for part of heavy cream or sour cream; blend cottage cheese into sauces; bulk ground meat with beans or mushrooms; air-fry or roast for crispness; use broth, citrus, herbs, and toasted spices before adding extra oil.</small></div><div><b>Easy protein boosts</b><small>Stir egg whites into oats or eggs, add blended cottage cheese to pasta sauce, mix Greek yogurt into dips, add beans to taco meat, or finish bowls with tuna, chicken, tofu, or edamame. Choose additions that match your needs rather than chasing a fixed number.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s all-purpose blend · for 1 pound of protein</b><small>1 tsp smoked paprika · 1 tsp garlic powder · ½ tsp onion powder · ½ tsp dried thyme · ¼ tsp black pepper · ¼ tsp salt. Mix first, season both sides, rest 10 minutes, then cook. Finish with 1–2 tsp lemon juice to wake everything up.</small></div>}</section>}
-          {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Real meals from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow turns ${pantryItems.slice(0,5).join(", ")} into named dishes using different cooking methods—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
+          {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow matched your ${prefs.pantry.split(",").slice(0,4).join(", ")} to exact-video recipes without quietly adding unlisted ingredients.`:"Flow matches your idea to a verified recipe only when the dish and video agree."}</p><div><b>Healthier, still delicious</b><small>Flow keeps each verified recipe intact so its ingredients still match the demonstration. Use the grocery-list version when an exact recipe needs something you do not have.</small></div><div><b>Exact means exact</b><small>Every meal on this calendar has its own full cooking video, measured ingredients, food-safety guidance, and matching step-by-step method.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Open the full recipe before seasoning: Flow follows the demonstrated measurements so the finished dish still tastes and cooks like the video.</small></div>}</section>}
+          {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Exact recipes from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
+          {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===0&&<section className="no-video-pantry-match"><span>EXACT MATCH NEEDED</span><h3>Your kitchen list doesn’t contain every ingredient for a verified video recipe yet.</h3><p>Flow did not invent a meal or attach an unrelated video. Choose the grocery-list plan to see compatible exact-video recipes and only the ingredients you’re missing.</p><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Show compatible recipes + grocery list</button></section>}
           <section className="grocery-spotlight">
             <div className="grocery-spotlight-icon">▤</div>
             <div className="grocery-spotlight-copy"><span>GROCERY &amp; STORE TOOLS</span><h3>Plan your food and your shopping together</h3><p>Choose whether Flow should use only your kitchen or add missing ingredients with a consolidated list, estimated cost, and store options.</p><small>Liked foods are recommendations only. They stay on the shopping list unless you also entered them in your kitchen inventory.</small></div>
@@ -2799,20 +2788,13 @@ function Meals({
                   {meals
                     .slice(0, prefs.mealsPerDay === 3 ? 3 : 4)
                     .map((meal, j) => {
-                      return <div key={meal}>
+                      const cardRecipe=recipeFor(meal);
+                      return <div key={`${meal}-${j}`}>
                         <span>
                           {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
                         </span>
                         <b>{meal}</b>{verifiedVideoRecipes[meal.toLowerCase()]&&<em className="meal-video-badge">▶ Exact cooking video</em>}
-                        <small>
-                          {j === 0
-                            ? "Easy start · prep 5 min"
-                            : j === 1
-                              ? "Balanced fuel · prep 15 min"
-                              : j === 2
-                                ? "Comforting finish · prep 25 min"
-                                : "Quick & familiar"}
-                        </small>
+                        <small>{cardRecipe.prepMinutes} min prep · {cardRecipe.cookMinutes?`${cardRecipe.cookMinutes} min cook`:`no cooking`} · {cardRecipe.proteinEstimate}g protein</small>
                         <div className="meal-actions"><button className="open-full-recipe" onClick={()=>{setActiveRecipe({meal,day,slot:j,dateLabel:dateLabel(date,true)});setRecipeGuideStep(0)}}>Full recipe &amp; video →</button><button className="swap-meal-button" aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻ <span>Swap</span></button></div>
                       </div>
                     })}
