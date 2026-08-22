@@ -407,7 +407,7 @@ export default function FlowFitness() {
     return()=>{removeEventListener("beforeinstallprompt",ready);removeEventListener("appinstalled",installed)};
   },[]);
   const installApp=async()=>{
-    if(installPrompt){await installPrompt.prompt();const choice=await installPrompt.userChoice;if(choice.outcome==="accepted")setInstallPrompt(null);return}
+    if(installPrompt){await installPrompt.prompt();const choice=await installPrompt.userChoice;if(choice.outcome==="accepted"){setInstallPrompt(null);setShowInstallHelp(false)}return}
     setShowInstallHelp(true);
   };
   useEffect(() => {
@@ -578,7 +578,7 @@ export default function FlowFitness() {
         {screen === "builder" && (
           <Builder data={data} setData={setData} go={go} />
         )}{" "}
-        {screen === "subscribe" && <SubscriptionGate data={data} setData={setData} go={go} />}{" "}
+        {screen === "subscribe" && <SubscriptionGate data={data} setData={setData} go={go} onUnlocked={()=>{go("plan");if(!isStandalone)setShowInstallHelp(true)}} />}{" "}
         {screen === "plan" && (data.plan.length?<Plan data={data} go={go} />:<Builder data={data} setData={setData} go={go} />)}{" "}
         {screen === "meals" && <Meals data={data} setData={setData} />}{" "}
         {screen === "workout" && data.plan.length>0 && (
@@ -619,7 +619,7 @@ export default function FlowFitness() {
           ))}
       </nav>
       {!isStandalone&&<button className="mobile-install" onClick={installApp} aria-label="Install FlowHF app">＋</button>}
-      {showInstallHelp&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowInstallHelp(false)}}><section className="account-modal install-help" role="dialog" aria-modal="true" aria-labelledby="install-title"><button className="account-modal-close" aria-label="Close install instructions" onClick={()=>setShowInstallHelp(false)}>×</button><span className="eyebrow">FLOWHF ON YOUR PHONE</span><h2 id="install-title">Add FlowHF to your Home Screen</h2><div className="install-platform"><b>On iPhone or iPad</b><p>Open FlowHF in Safari, tap the Share button <span>□↑</span>, choose <b>Add to Home Screen</b>, then tap Add.</p></div><div className="install-platform"><b>On Android</b><p>Open the browser menu <span>⋮</span>, choose <b>Install app</b> or <b>Add to Home screen</b>, then confirm.</p></div><p className="install-note">Once installed, FlowHF opens in its own full-screen app window and automatically fits your phone or tablet.</p></section></div>}
+      {showInstallHelp&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowInstallHelp(false)}}><section className="account-modal install-help" role="dialog" aria-modal="true" aria-labelledby="install-title"><button className="account-modal-close" aria-label="Close install instructions" onClick={()=>setShowInstallHelp(false)}>×</button><span className="eyebrow">TAKE YOUR FLOW WITH YOU</span><h2 id="install-title">Install the FlowHF web app</h2><p className="install-unlocked">Your plan is unlocked. Add FlowHF to your phone now for a full-screen workout and meal-planning experience.</p>{installPrompt&&<button className="primary install-now-button" onClick={installApp}>＋ Install FlowHF now</button>}<div className="install-platform"><b>On iPhone or iPad</b><p>Open FlowHF in Safari, tap the Share button <span>□↑</span>, choose <b>Add to Home Screen</b>, then tap Add.</p></div><div className="install-platform"><b>On Android</b><p>{installPrompt?"Tap Install FlowHF now above and confirm.":"Open the browser menu ⋮, choose Install app or Add to Home screen, then confirm."}</p></div><p className="install-note">Already installed? Close this message and continue to your plan. FlowHF automatically fits your phone or tablet.</p><button className="secondary install-later-button" onClick={()=>setShowInstallHelp(false)}>Not now—view my plan</button></section></div>}
     </div>
   );
 }
@@ -1247,7 +1247,7 @@ function Choice({
   );
 }
 
-function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>void;go:(screen:Screen)=>void}) {
+function SubscriptionGate({data,setData,go,onUnlocked}:{data:Saved;setData:(value:Saved)=>void;go:(screen:Screen)=>void;onUnlocked:()=>void}) {
   const [loading,setLoading]=useState(false);
   const [message,setMessage]=useState("");
   const verify=async()=>{
@@ -1256,7 +1256,7 @@ function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>v
       const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;
       const response=await fetch("/api/billing/entitlement",{cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});
       const result=await response.json() as {active?:boolean;status?:Saved["subscriptionStatus"]};
-      if(result.active){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});go("plan");return}
+      if(result.active){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});onUnlocked();return}
       setMessage("We have not received an active subscription yet. If you just paid, wait a few seconds and check again.");
     }catch{setMessage("We could not verify the membership right now. Your questionnaire and generated plan remain saved.")}
     finally{setLoading(false)}
@@ -1268,7 +1268,7 @@ function SubscriptionGate({data,setData,go}:{data:Saved;setData:(value:Saved)=>v
       const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;
       const response=await fetch("/api/billing/checkout",{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({email:data.accountEmail})});
       const result=await response.json() as {url?:string;error?:string;ownerAccess?:boolean};
-      if(result.ownerAccess){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});go("plan");return}
+      if(result.ownerAccess){setData({...data,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()});onUnlocked();return}
       if(!response.ok||!result.url)throw new Error(result.error||"Checkout could not be started.");
       location.assign(result.url);
     }catch(error){setMessage(error instanceof Error?error.message:"Checkout could not be started.");setLoading(false)}
