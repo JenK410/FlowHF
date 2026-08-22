@@ -25,6 +25,7 @@ type Workout = {
   duration: number;
   exercises: Exercise[];
 };
+type HouseholdMember = { name:string; ageGroup:"Adult"|"Child"; likes:string; dislikes:string; allergies:string };
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -54,6 +55,10 @@ type MealPrefs = {
   groceryStore?: string;
   locationChoice?: "location" | "store";
   coordinates?: { latitude: number; longitude: number };
+  householdAdults?: number;
+  householdChildren?: number;
+  householdSameTastes?: boolean;
+  householdMembers?: HouseholdMember[];
 };
 type Saved = {
   profileId?: string;
@@ -2129,6 +2134,10 @@ const defaultMeals: MealPrefs = {
   moneySaver: false,
   pantryOnly: true,
   groceryStore: "",
+  householdAdults: 1,
+  householdChildren: 0,
+  householdSameTastes: true,
+  householdMembers: [],
 };
 function Meals({
   data,
@@ -2144,6 +2153,11 @@ function Meals({
   const [setupStep, setSetupStep] = useState(0);
   const [category, setCategory] = useState(0);
   const [planVersion, setPlanVersion] = useState(0);
+  const householdAdults=Math.max(1,prefs.householdAdults||1);
+  const householdChildren=Math.max(0,prefs.householdChildren||0);
+  const householdSize=householdAdults+householdChildren;
+  const householdMembers=Array.from({length:householdSize},(_,index)=>prefs.householdMembers?.[index]||{name:index===0?"Me":`${index<householdAdults?"Adult":"Child"} ${index<householdAdults?index+1:index-householdAdults+1}`,ageGroup:index<householdAdults?"Adult":"Child",likes:"",dislikes:"",allergies:""} as HouseholdMember);
+  const updateHouseholdMember=(index:number,changes:Partial<HouseholdMember>)=>setPrefs(current=>{const members=Array.from({length:householdSize},(_,i)=>current.householdMembers?.[i]||householdMembers[i]);members[index]={...members[index],...changes};return{...current,householdMembers:members}});
   const [calendarView,setCalendarView]=useState<"day"|"week"|"month">("day");
   const [selectedMealDay,setSelectedMealDay]=useState(()=>((new Date().getDay()+6)%7));
   const [activeRecipe,setActiveRecipe]=useState<{meal:string;day:number;slot:number;dateLabel:string}|null>(null);
@@ -2214,10 +2228,11 @@ function Meals({
     {title:"USDA Cheesy Bean Tostadas",diets:["Vegetarian","Pescatarian","Omnivore"],required:["refried beans","corn tortillas","cheddar cheese"],allergens:["milk","dairy"]},
     {title:"USDA Ground Turkey Wraps or Pinwheels",diets:["Omnivore"],required:["ground turkey","green peas","cheddar cheese","carrots","ranch dressing","whole-wheat tortillas"],allergens:["milk","dairy","egg","wheat","gluten"]},
   ];
-  const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extraDislikes].join(" ").toLowerCase();
+  const individualNeeds=prefs.householdSameTastes===false?householdMembers:[];
+  const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extrasDisliked,...individualNeeds.flatMap(member=>[member.dislikes,member.allergies])].join(" ").toLowerCase();
   const pantryText=pantryItems.join(" ").toLowerCase();
   const ketoRecipeTitles=new Set(["USDA Baked Tilapia Fish Fillets"]);
-  const likedText=[...prefs.likes,prefs.extraLikes].join(" ").toLowerCase();
+  const likedText=[...prefs.likes,prefs.extrasLiked,...individualNeeds.map(member=>member.likes)].join(" ").toLowerCase();
   const excludesAllergen=(allergen:string)=>exclusionText.includes(allergen)||(allergen==="dairy"||allergen==="milk")&&exclusionText.includes("lactose")||(allergen==="gluten"||allergen==="wheat")&&exclusionText.includes("celiac")||allergen==="fish"&&exclusionText.includes("seafood");
   const compatibleVideoMeals=videoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoRecipeTitles.has(option.title))).sort((a,b)=>b.required.filter(item=>likedText.includes(item)).length-a.required.filter(item=>likedText.includes(item)).length);
   const pantryExactVideoMeals=compatibleVideoMeals.filter(option=>option.required.every(item=>pantryText.includes(item.toLowerCase())||pantryItems.some(p=>item.toLowerCase().includes(p.toLowerCase()))));
@@ -2525,10 +2540,10 @@ function Meals({
   return (
     <div className="page meals-page">
       <Header
-        eyebrow={mode === "setup" ? `MEAL SETUP · ${setupStep + 1} OF 7` : "NOURISH YOUR FLOW"}
+        eyebrow={mode === "setup" ? `MEAL SETUP · ${setupStep + 1} OF 8` : "NOURISH YOUR FLOW"}
         title={
           mode === "setup"
-            ? ["Foods you enjoy", "Your extra likes & dislikes", "What’s in your kitchen?", "Allergies to avoid", "Health needs to consider", "Your eating routine", "Macro guidance"][setupStep]
+            ? ["Foods you enjoy", "Your extra likes & dislikes", "What’s in your kitchen?", "Allergies to avoid", "Health needs to consider", "Who are we feeding?", "Your eating routine", "Macro guidance"][setupStep]
             : "Your flexible meal flow"
         }
         sub={
@@ -2539,7 +2554,7 @@ function Meals({
       />
       {mode === "setup" ? (
         <>
-          <div className="stepper meal-question-progress">{Array.from({length:7},(_,i)=><i key={i} className={i<=setupStep?"done":""}/>)}</div>
+          <div className="stepper meal-question-progress">{Array.from({length:8},(_,i)=><i key={i} className={i<=setupStep?"done":""}/>)}</div>
           <section className="food-picker">
             {setupStep === 0 && <>
             <EatingPatternPicker value={prefs.dietPattern} set={setMealDietPattern}/>
@@ -2687,7 +2702,8 @@ function Meals({
               </div>
               }
               {setupStep === 4 && <div className="health-box"><span>♡</span><div><h3>Health conditions or professional guidance</h3><p>Share only what you are comfortable sharing. Flow uses this to adjust general suggestions, not to diagnose or treat.</p><label>Health conditions or guidance you follow<textarea rows={5} placeholder="Example: diabetes, kidney condition, low sodium guidance, pregnancy, digestive issues…" value={prefs.health} onChange={(e)=>setPrefs({...prefs,health:e.target.value})}/></label>{prefs.health&&<div className="medical-note"><b>We’ll keep these needs visible.</b> Review therapeutic nutrition choices with a qualified clinician or registered dietitian.</div>}</div></div>}
-              {setupStep === 5 && <>
+              {setupStep === 5 && <section className="household-meal-setup"><div className="household-heading"><span>HOUSEHOLD</span><h3>Who will be eating these meals?</h3><p>Flow will scale the plan and protect every person’s allergies and absolute dislikes.</p></div><div className="household-counts"><label>Adults<select value={householdAdults} onChange={e=>setPrefs({...prefs,householdAdults:+e.target.value,householdMembers:[]})}>{[1,2,3,4,5,6,7,8].map(value=><option key={value} value={value}>{value}</option>)}</select></label><label>Children<select value={householdChildren} onChange={e=>setPrefs({...prefs,householdChildren:+e.target.value,householdMembers:[]})}>{[0,1,2,3,4,5,6,7,8].map(value=><option key={value} value={value}>{value}</option>)}</select></label></div><div className="household-taste-choice"><b>Does everyone generally like and avoid the same foods?</b><div><button className={prefs.householdSameTastes!==false?"selected":""} onClick={()=>setPrefs({...prefs,householdSameTastes:true})}>Yes, mostly the same</button><button className={prefs.householdSameTastes===false?"selected":""} onClick={()=>setPrefs({...prefs,householdSameTastes:false})}>No, tastes are different</button></div></div>{prefs.householdSameTastes===false&&<div className="household-member-list">{householdMembers.map((member,index)=><article key={`${member.ageGroup}-${index}`}><div><span>{member.ageGroup.toUpperCase()}</span><input aria-label={`Name for ${member.ageGroup} ${index+1}`} value={member.name} onChange={e=>updateHouseholdMember(index,{name:e.target.value})}/></div><label>Foods they love<textarea rows={2} value={member.likes} onChange={e=>updateHouseholdMember(index,{likes:e.target.value})} placeholder="Favorite foods, dishes, brands, textures…"/></label><label>Foods they won’t eat<textarea rows={2} value={member.dislikes} onChange={e=>updateHouseholdMember(index,{dislikes:e.target.value})} placeholder="Absolute dislikes…"/></label><label>Allergies or unsafe foods<textarea rows={2} value={member.allergies} onChange={e=>updateHouseholdMember(index,{allergies:e.target.value})} placeholder="Hard exclusions for this person…"/></label></article>)}</div>}<p className="household-safety-note"><b>One unsafe ingredient removes that recipe for everyone.</b> Personal likes guide ranking; optional toppings can stay separate when tastes differ.</p></section>}
+              {setupStep === 6 && <>
               <div className="meal-controls">
                 <label>
                   Eating style
@@ -2721,14 +2737,14 @@ function Meals({
                 </label>
               </div>
               </>}
-              {setupStep === 6 && <>
+              {setupStep === 7 && <>
               <div className="meal-controls macro-goal-controls"><label>Body goal<select value={prefs.macroGoal||""} onChange={e=>setPrefs({...prefs,macroGoal:(e.target.value||undefined) as MealPrefs["macroGoal"]})}><option value="" disabled>Choose a goal</option><option value="lose">Lose weight gradually</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label><label>Macro approach<select value={prefs.macroApproach||""} onChange={e=>setPrefs({...prefs,macroApproach:(e.target.value||undefined) as MealPrefs["macroApproach"]})}><option value="" disabled>Choose an approach</option><option value="guided">Let Flow guide me</option><option value="high-protein">Higher protein</option><option value="lower-carb">Lower carbohydrate</option><option value="keto">Keto-style</option><option value="custom">Enter my own macros</option></select></label><label>Current weight<div className="weight-input"><input type="number" min="1" placeholder="Optional" value={prefs.weight||""} onChange={e=>setPrefs({...prefs,weight:+e.target.value||undefined})}/><select value={prefs.weightUnit||""} onChange={e=>setPrefs({...prefs,weightUnit:(e.target.value||undefined) as "lb"|"kg"|undefined})}><option value="" disabled>Unit</option><option>lb</option><option>kg</option></select></div></label><label>Goal weight<input type="number" min="1" placeholder="Optional" value={prefs.goalWeight||""} onChange={e=>setPrefs({...prefs,goalWeight:+e.target.value||undefined})}/></label><label>Goal date<input type="date" min={new Date().toISOString().slice(0,10)} value={prefs.targetDate||""} onChange={e=>setPrefs({...prefs,targetDate:e.target.value||undefined})}/></label></div>
               {prefs.macroApproach==="custom"&&<div className="custom-macros"><label>Protein (g)<input type="number" min="0" value={prefs.customProtein||""} onChange={e=>setPrefs({...prefs,customProtein:+e.target.value||undefined})}/></label><label>Carbohydrates (g)<input type="number" min="0" value={prefs.customCarbs||""} onChange={e=>setPrefs({...prefs,customCarbs:+e.target.value||undefined})}/></label><label>Fat (g)<input type="number" min="0" value={prefs.customFat||""} onChange={e=>setPrefs({...prefs,customFat:+e.target.value||undefined})}/></label></div>}
               <div className="macro-guide"><span>PROTEIN STARTING RANGE</span><b>{proteinRange}</b><p>There isn’t one universal 100g rule. Flow uses body weight and goal for an educational starting range, then spreads protein across meals. Health conditions, pregnancy, or therapeutic diets should be reviewed with a clinician or dietitian.</p></div>
               {prefs.macroApproach==="keto"&&<div className="nutrition-note"><b>Keto-style selected</b><p>Flow will emphasize very low-carbohydrate meals built from your approved foods. Keto may require clinical guidance for diabetes medicines, kidney or liver conditions, pregnancy, or a history of disordered eating.</p></div>}
               {targetDays>0&&<div className={`goal-date-summary ${paceNeedsCare?"careful":""}`}><span>YOUR GOAL TIMELINE</span><b>{targetDays} days · {targetWeeks} weeks</b><p>{weightChange?`${weightChange.toFixed(1)} ${weightUnitLabel} total · about ${weeklyChange.toFixed(2)} ${weightUnitLabel} per week implied by that date.`:"Add current and goal weight to see the weekly pace."}</p>{paceNeedsCare&&<small>That pace may be too aggressive for many people. Flow will not crash-restrict meals; consider a later date and review the goal with a qualified professional.</small>}</div>}
               </>}
-              <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" disabled={setupStep===0&&!prefs.dietPattern} onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
+              <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" disabled={setupStep===0&&!prefs.dietPattern} onClick={()=>setupStep<7?setSetupStep(x=>x+1):save()}>{setupStep===7?"✦ Build my meal flow":"Continue →"}</button></div>
             </div>
           </section>
         </>
@@ -2750,6 +2766,7 @@ function Meals({
             </div>
             <button onClick={() => setMode("setup")}>Edit preferences</button>
           </section>
+          <section className="household-plan-summary"><span>PLANNING FOR</span><h3>{householdSize} {householdSize===1?"person":"people"} · {householdAdults} {householdAdults===1?"adult":"adults"}{householdChildren?` · ${householdChildren} ${householdChildren===1?"child":"children"}`:""}</h3><p>{prefs.householdSameTastes===false?"Every household member’s allergies and absolute dislikes are treated as hard exclusions. Shared likes rank recipes; individual toppings can be served separately.":"Flow uses the shared household taste profile for every recipe."} Standardized video recipes make 6 servings; make {Math.max(1,Math.ceil(householdSize/6))} {Math.ceil(householdSize/6)===1?"batch":"batches"} when feeding everyone at once.</p></section>
           {(prefs.health || prefs.allergies) && (
             <div className="care-banner">
               <span>♡</span>
@@ -2766,6 +2783,7 @@ function Meals({
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow matched your ${prefs.pantry.split(",").slice(0,4).join(", ")} to exact-video recipes without quietly adding unlisted ingredients.`:"Flow matches your idea to a verified recipe only when the dish and video agree."}</p><div><b>Healthier, still delicious</b><small>Flow keeps each verified recipe intact so its ingredients still match the demonstration. Use the grocery-list version when an exact recipe needs something you do not have.</small></div><div><b>Exact means exact</b><small>Every meal on this calendar has its own full cooking video, measured ingredients, food-safety guidance, and matching step-by-step method.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Open the full recipe before seasoning: Flow follows the demonstrated measurements so the finished dish still tastes and cooks like the video.</small></div>}</section>}
           {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Exact recipes from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===0&&<section className="no-video-pantry-match"><span>EXACT MATCH NEEDED</span><h3>Your kitchen list doesn’t contain every ingredient for a verified video recipe yet.</h3><p>Flow did not invent a meal or attach an unrelated video. Choose the grocery-list plan to see compatible exact-video recipes and only the ingredients you’re missing.</p><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Show compatible recipes + grocery list</button></section>}
+          {prefs.pantryOnly===false&&selectedVideoMeals.length===0&&<section className="no-video-pantry-match"><span>NO SAFE SHARED MATCH</span><h3>No exact-video recipe currently fits every household restriction.</h3><p>Flow will not ignore an allergy, absolute dislike, eating style, or keto selection to fill the calendar. Edit household preferences to review the hard exclusions.</p><button className="primary" onClick={()=>{setMode("setup");setSetupStep(5)}}>Review household preferences</button></section>}
           <section className="grocery-spotlight">
             <div className="grocery-spotlight-icon">▤</div>
             <div className="grocery-spotlight-copy"><span>GROCERY &amp; STORE TOOLS</span><h3>Plan your food and your shopping together</h3><p>Choose whether Flow should use only your kitchen or add missing ingredients with a consolidated list, estimated cost, and store options.</p><small>Liked foods are recommendations only. They stay on the shopping list unless you also entered them in your kitchen inventory.</small></div>
