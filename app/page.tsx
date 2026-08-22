@@ -2308,7 +2308,33 @@ function Meals({
     hasPantry(/ground turkey|ground beef/)&&hasPantry(/rice/)?{title:"Ground Turkey or Beef Rice Bowl",diets:["Omnivore"],required:[hasPantry(/ground turkey/)?"ground turkey":"ground beef","rice"],allergens:[]}:null,
     hasPantry(/chicken/)&&hasPantry(/broccoli|carrot|green beans|spinach|pepper|vegetable/)?{title:"Simple Chicken & Vegetable Plate",diets:["Omnivore"],required:[pantryMatch(/chicken/,"chicken"),pantryMatch(/broccoli|carrot|green beans|spinach|pepper|vegetable/,"vegetables")],allergens:[]}:null,
   ].filter(Boolean) as typeof videoMealOptions;
-  allVideoMealOptions.push(...basicPantryOptions.filter(basic=>!allVideoMealOptions.some(option=>option.title===basic.title)));
+  const pantryBy=(pattern:RegExp)=>pantryItems.filter(item=>pattern.test(item.toLowerCase()));
+  const pantryProteins=pantryBy(/chicken|turkey|beef|pork|ham|tuna|salmon|fish|shrimp|egg|tofu|tempeh|seitan|beans|lentil|chickpea/);
+  const pantryStarches=pantryBy(/rice|quinoa|couscous|potato|sweet potato/);
+  const pantryBreads=pantryBy(/bread|english muffin|bagel|bun/);
+  const pantryWraps=pantryBy(/tortilla|wrap|pita/);
+  const pantryPastas=pantryBy(/pasta|spaghetti|macaroni|noodle/);
+  const pantryVegetables=pantryBy(/broccoli|carrot|green bean|spinach|pepper|peas|corn|cabbage|kale|lettuce|tomato|zucchini|vegetable/);
+  const pantryFruits=pantryBy(/banana|apple|berr|strawberr|blueberr|peach|mango|pineapple|grape|fruit/);
+  const pantryCheeses=pantryBy(/cheese|cheddar|american|mozzarella|provolone|swiss/);
+  const dietForIngredients=(items:string[])=>{const text=items.join(" ").toLowerCase();if(/chicken|turkey|beef|pork|ham/.test(text))return["Omnivore"];if(/tuna|salmon|fish|shrimp/.test(text))return["Pescatarian","Omnivore"];if(/egg|cheese|yogurt/.test(text))return["Vegetarian","Pescatarian","Omnivore"];return["Vegan","Vegetarian","Pescatarian","Omnivore"]};
+  const simpleOption=(title:string,required:string[])=>({title,diets:dietForIngredients(required),required,allergens:[...(/egg/i.test(required.join(" "))?["egg"]:[]),...(/cheese|yogurt/i.test(required.join(" "))?["milk","dairy"]:[]),...(/bread|muffin|bagel|bun|wrap|tortilla|pita|pasta|spaghetti|macaroni|noodle/i.test(required.join(" "))?["wheat","gluten"]:[]),...(/tuna|salmon|fish|shrimp/i.test(required.join(" "))?["fish"]:[])]});
+  const expandedSimplePantryOptions=[
+    ...pantryProteins.flatMap(protein=>pantryStarches.map(starch=>simpleOption(`${protein} & ${starch} Bowl`,[protein,starch]))),
+    ...pantryProteins.flatMap(protein=>pantryVegetables.map(vegetable=>simpleOption(`${protein} & ${vegetable} Plate`,[protein,vegetable]))),
+    ...pantryProteins.flatMap(protein=>pantryBreads.map(bread=>simpleOption(`${protein} ${bread} Sandwich`,[protein,bread]))),
+    ...pantryProteins.flatMap(protein=>pantryWraps.map(wrap=>simpleOption(`${protein} ${wrap} Wrap`,[protein,wrap]))),
+    ...pantryCheeses.flatMap(cheese=>pantryWraps.map(wrap=>simpleOption(`${cheese} ${wrap} Quesadilla`,[cheese,wrap]))),
+    ...pantryPastas.flatMap(pasta=>pantryProteins.map(protein=>simpleOption(`${protein} & ${pasta}`,[protein,pasta]))),
+    ...pantryPastas.flatMap(pasta=>pantryVegetables.map(vegetable=>simpleOption(`${vegetable} ${pasta}`,[vegetable,pasta]))),
+    ...pantryFruits.flatMap(fruit=>pantryBy(/oat/).map(oats=>simpleOption(`${fruit} ${oats} Bowl`,[fruit,oats]))),
+    ...pantryFruits.flatMap(fruit=>pantryBy(/yogurt/).map(yogurt=>simpleOption(`${fruit} & ${yogurt} Bowl`,[fruit,yogurt]))),
+    ...pantryFruits.flatMap(fruit=>pantryBy(/milk|yogurt/).map(base=>simpleOption(`${fruit} ${base} Smoothie`,[fruit,base]))),
+    ...pantryBy(/egg/).flatMap(egg=>pantryVegetables.map(vegetable=>simpleOption(`${vegetable} Egg Scramble`,[egg,vegetable]))),
+    ...pantryBy(/egg/).flatMap(egg=>pantryCheeses.map(cheese=>simpleOption(`${cheese} Egg Omelet`,[egg,cheese]))),
+  ].filter((meal,index,list)=>list.findIndex(other=>other.title.toLowerCase()===meal.title.toLowerCase())===index);
+  const allSimplePantryOptions=[...basicPantryOptions,...expandedSimplePantryOptions].filter((meal,index,list)=>list.findIndex(other=>other.title.toLowerCase()===meal.title.toLowerCase())===index);
+  allVideoMealOptions.push(...allSimplePantryOptions.filter(basic=>!allVideoMealOptions.some(option=>option.title.toLowerCase()===basic.title.toLowerCase())));
   const individualNeeds=prefs.householdSameTastes===false?householdMembers:[];
   const exclusionText=[prefs.allergies,...prefs.dislikes,prefs.extrasDisliked,...individualNeeds.flatMap(member=>[member.dislikes,member.allergies])].join(" ").toLowerCase();
   const pantryText=pantryItems.join(" ").toLowerCase();
@@ -2321,7 +2347,7 @@ function Meals({
   const compatibleVideoMeals=allVideoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!prohibitedForDiet(option.required)&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoCompatible(option))).sort((a,b)=>matchScore(b)-matchScore(a));
   const pantryExactVideoMeals=compatibleVideoMeals.filter(option=>option.required.every(item=>pantryText.includes(item.toLowerCase())||pantryItems.some(p=>item.toLowerCase().includes(p.toLowerCase()))));
   const selectedVideoMeals=prefs.pantryOnly!==false&&pantryItems.length?pantryExactVideoMeals:compatibleVideoMeals;
-  const simpleMealTitles=new Set(basicPantryOptions.map(meal=>meal.title));
+  const simpleMealTitles=new Set(allSimplePantryOptions.map(meal=>meal.title));
   const scheduledSimpleMeals=selectedVideoMeals.filter(meal=>simpleMealTitles.has(meal.title)).map(meal=>meal.title);
   const mealSlots=Math.min(4,Math.max(3,prefs.mealsPerDay||3));
   const seededShuffle=(items:string[],seed:number)=>{const copy=[...items];let state=(seed||1)>>>0;const random=()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296};for(let index=copy.length-1;index>0;index--){const swap=Math.floor(random()*(index+1));[copy[index],copy[swap]]=[copy[swap],copy[index]]}return copy};
@@ -2529,6 +2555,9 @@ function Meals({
     const amountFor=(item:string)=>{
       if(/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|tofu|tempeh|seitan|edamame|tvp|soy curl|plant-based/i.test(item))return `4 oz ${item}`;
       if(/egg/i.test(item))return `2 ${item}`;
+      if(/english muffin|bagel|bun/i.test(item))return `1 ${item}`;
+      if(/bread|toast/i.test(item))return `2 slices ${item}`;
+      if(/tortilla|wrap|pita/i.test(item))return `1 ${item}`;
       if(/oat/i.test(item)&&/pancake/i.test(meal))return `½ cup finely ground ${item}`;
       if(/oat/i.test(item)&&/overnight|oatmeal|protein oats|oat breakfast/i.test(meal))return `½ cup dry ${item}`;
       if(/rice|pasta|quinoa|potato|noodle|couscous/i.test(item))return `¾ cup cooked ${item}`;
@@ -2547,6 +2576,8 @@ function Meals({
     const oats=/overnight oats|oatmeal|protein oats|oat breakfast bowl/i.test(meal);
     const pancakes=/pancake/i.test(meal);
     const wrap=/wrap|taco/i.test(meal);
+    const sandwich=/sandwich|grilled cheese/i.test(meal);
+    const quesadilla=/quesadilla/i.test(meal);
     const omelet=/omelet/i.test(meal);
     const yogurtCup=/yogurt|cottage cheese/i.test(meal)&&!/dip|skillet|soup|meatloaf/i.test(meal);
     const loadedPotato=/loaded potato/i.test(meal);
@@ -2599,6 +2630,16 @@ function Meals({
       "Safely cook and season the named topping while the potato rests for 2 minutes.",
       "Split the potato, fluff the center with a fork, and spoon the topping directly into the opening.",
       "Return to the microwave for 30–60 seconds if needed, then finish with only the named sauce or seasoning.",
+    ]:quesadilla?[
+      `Measure the filling for this quesadilla: ${ingredients.map(amountFor).join(", ")}.`,
+      "Place the tortilla in a dry skillet over medium-low heat and spread the filling over one half.",
+      "Fold the tortilla closed and cook 2–3 minutes per side, until crisp outside and hot throughout.",
+      "Rest for 1 minute, cut into wedges, and serve.",
+    ]:sandwich?[
+      `Prepare the sandwich ingredients: ${ingredients.map(amountFor).join(", ")}.`,
+      "Safely cook any raw protein first, then toast or warm the bread if desired.",
+      "Layer the cooked filling evenly between the bread slices; add only a confirmed sauce or seasoning.",
+      "Close the sandwich, cut it in half, and serve immediately.",
     ]:wrap?[
       `Prepare and safely cook the filling ingredients: ${ingredients.map(amountFor).join(", ")}.`,
       "Warm the wrap for 10–15 seconds so it folds without tearing.",
@@ -2927,7 +2968,7 @@ function Meals({
             </div>
           )}
           {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow matched your ${prefs.pantry.split(",").slice(0,4).join(", ")} to exact-video recipes without quietly adding unlisted ingredients.`:"Flow matches your idea to a verified recipe only when the dish and video agree."}</p><div><b>Healthier, still delicious</b><small>Flow keeps each verified recipe intact so its ingredients still match the demonstration. Use the grocery-list version when an exact recipe needs something you do not have.</small></div><div><b>Exact means exact</b><small>Every meal on this calendar has its own full cooking video, measured ingredients, food-safety guidance, and matching step-by-step method.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Open the full recipe before seasoning: Flow follows the demonstrated measurements so the finished dish still tastes and cooks like the video.</small></div>}</section>}
-          {basicPantryOptions.length>0&&<section className="basic-pantry-combos"><span>SIMPLE MEALS FROM WHAT YOU HAVE</span><h3>These staples already make a meal</h3><div>{basicPantryOptions.map(option=><article key={option.title}><b>{option.title}</b><small>{option.required.join(" + ")}</small></article>)}</div><p>Flow does not require a long ingredient list. Optional seasoning stays optional, and anything missing is not quietly treated as pantry inventory.</p></section>}
+          {allSimplePantryOptions.length>0&&<section className="basic-pantry-combos"><span>ALL SIMPLE MEALS FROM WHAT YOU HAVE</span><h3>{allSimplePantryOptions.length} sensible combinations ready for your plan</h3><div>{allSimplePantryOptions.map(option=><article key={option.title}><b>{option.title}</b><small>{option.required.join(" + ")}</small></article>)}</div><p>Every combination is eligible for the calendar and opens as a complete recipe. Flow combines familiar meal partners—not random ingredients—and never quietly treats missing food as pantry inventory.</p></section>}
           {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Exact recipes from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===1&&<section className="repeat-meal-notice"><span>ONE COMPLETE MATCH</span><h3>Repeating this meal on purpose</h3><p>{selectedVideoMeals[0].title} is currently the only complete recipe that uses only your listed kitchen ingredients while respecting every restriction. Flow repeats it rather than inventing missing groceries.</p><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Add variety + build my grocery list</button></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===0&&<section className="no-video-pantry-match"><span>NO COMPLETE PANTRY MEAL YET</span><h3>There isn’t enough information for a complete safe recipe.</h3><p>Your ingredients may still work as components, but Flow cannot honestly call them a complete meal while meeting every allergy and dietary rule. Add more kitchen items, or let Flow choose the closest compatible recipes and list only what is missing.</p><div className="empty-plan-actions"><button onClick={()=>{setMode("setup");setSetupStep(2)}}>Add more kitchen ingredients</button><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Add variety + grocery list</button></div></section>}
