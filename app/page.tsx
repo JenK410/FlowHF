@@ -2144,6 +2144,11 @@ function Meals({
   const [setupStep, setSetupStep] = useState(0);
   const [category, setCategory] = useState(0);
   const [planVersion, setPlanVersion] = useState(0);
+  const [calendarView,setCalendarView]=useState<"day"|"week"|"month">("day");
+  const [selectedMealDay,setSelectedMealDay]=useState(0);
+  const [activeRecipe,setActiveRecipe]=useState<{meal:string;day:number;slot:number}|null>(null);
+  const [recipeGuideStep,setRecipeGuideStep]=useState(0);
+  const [recipeGuidePlaying,setRecipeGuidePlaying]=useState(false);
   const [showGrocery, setShowGrocery] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   const [localStores, setLocalStores] = useState<{name:string;address:string;distance:number;latitude:number;longitude:number}[]>([]);
@@ -2457,6 +2462,16 @@ function Meals({
     const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
     return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor};
   };
+  const activeRecipeDetails=activeRecipe?recipeFor(activeRecipe.meal):null;
+  useEffect(()=>{
+    const guideLength=(activeRecipeDetails?.instructions.length||0)+(activeRecipeDetails?.cookingGuides.length||0);
+    if(!recipeGuidePlaying||!guideLength)return;
+    const timer=setInterval(()=>setRecipeGuideStep(current=>{
+      if(current>=guideLength-1){setRecipeGuidePlaying(false);return current;}
+      return current+1;
+    }),5000);
+    return()=>clearInterval(timer);
+  },[recipeGuidePlaying,activeRecipeDetails?.instructions.length,activeRecipeDetails?.cookingGuides.length]);
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
     if (!navigator.geolocation) return setLocationMessage("Location is not supported in this browser. Choose a favorite store instead.");
@@ -2467,6 +2482,20 @@ function Meals({
       {enableHighAccuracy:false,timeout:8000}
     );
   };
+  if(activeRecipe&&activeRecipeDetails){
+    const allGuideSteps=[...activeRecipeDetails.cookingGuides,...activeRecipeDetails.instructions];
+    const visibleGuideStep=Math.min(recipeGuideStep,Math.max(0,allGuideSteps.length-1));
+    return <div className="page recipe-detail-page">
+      <button className="recipe-back" onClick={()=>{setActiveRecipe(null);setRecipeGuidePlaying(false);setRecipeGuideStep(0)}}>← Back to meal plan</button>
+      <header className="recipe-detail-hero"><div><span>DAY {activeRecipe.day+1} · {['MORNING','MIDDAY','EVENING','SNACK'][activeRecipe.slot]}</span><h1>{activeRecipe.meal}</h1><p>A complete recipe built specifically for this dish—ingredients, cooking, seasoning, and assembly stay together.</p></div><div className="recipe-hero-stats"><span><b>{activeRecipeDetails.prepMinutes}</b> min prep</span><span><b>{activeRecipeDetails.cookMinutes}</b> min cook</span><span><b>{activeRecipeDetails.proteinEstimate}g</b> protein</span></div></header>
+      <section className="guided-recipe-video" aria-label={`Guided cooking video for ${activeRecipe.meal}`}>
+        <div className="recipe-video-screen"><span className="video-kicker">GUIDED COOKING VIDEO</span><div className="video-stage-icon">{recipeGuidePlaying?'♨':'▶'}</div><b>Step {visibleGuideStep+1} of {allGuideSteps.length}</b><p>{allGuideSteps[visibleGuideStep]}</p><div className="video-progress"><i style={{width:`${((visibleGuideStep+1)/Math.max(1,allGuideSteps.length))*100}%`}}/></div></div>
+        <div className="video-controls"><button onClick={()=>setRecipeGuideStep(Math.max(0,visibleGuideStep-1))}>Previous</button><button className="primary" onClick={()=>setRecipeGuidePlaying(value=>!value)}>{recipeGuidePlaying?'Pause':'Play walkthrough'}</button><button onClick={()=>setRecipeGuideStep(Math.min(allGuideSteps.length-1,visibleGuideStep+1))}>Next</button></div>
+      </section>
+      <div className="recipe-detail-grid"><section><span>INGREDIENTS</span><h2>What you’ll need</h2><ul>{activeRecipeDetails.ingredients.map(item=><li key={item}>{item}</li>)}</ul></section><section><span>COOKING FIRST</span><h2>Times &amp; doneness</h2>{activeRecipeDetails.cookingGuides.length?<ol>{activeRecipeDetails.cookingGuides.map(item=><li key={item}>{item}</li>)}</ol>:<p>No separate pre-cooking is required for this dish.</p>}</section><section className="recipe-method"><span>METHOD</span><h2>Make the complete dish</h2><ol>{activeRecipeDetails.instructions.map((step,index)=><li key={step}><b>{index+1}</b><p>{step}</p></li>)}</ol></section><section><span>FLAVOR</span><h2>Season it accurately</h2><p>{activeRecipeDetails.flavor}</p><div className="recipe-nutrition"><b>Estimated nutrition</b><span>{activeRecipeDetails.caloriesEstimate} calories · {activeRecipeDetails.proteinEstimate}g protein</span><small>Estimate varies by brand and exact portion.</small></div></section></div>
+    </div>;
+  }
+  const calendarEntries=calendarView==="day"?[{meals:days[selectedMealDay],day:selectedMealDay,monthDay:selectedMealDay+1}]:calendarView==="week"?days.map((meals,day)=>({meals,day,monthDay:day+1})):Array.from({length:28},(_,index)=>({meals:days[index%7],day:index%7,monthDay:index+1}));
   return (
     <div className="page meals-page">
       <Header
@@ -2719,19 +2748,19 @@ function Meals({
               <button className={prefs.pantryOnly!==false?"selected":""} onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>
             </div>
           </section>
-          <div className="meal-week">
-            {days.map((meals, i) => (
-              <article key={i}>
+          <section className="meal-calendar-controls"><div><span>MEAL PLAN VIEW</span><h3>{calendarView==="day"?`Day ${selectedMealDay+1}`:calendarView==="week"?"Your week":"Your 28-day month"}</h3></div><div className="calendar-view-tabs">{(["day","week","month"] as const).map(view=><button key={view} className={calendarView===view?"selected":""} onClick={()=>setCalendarView(view)}>{view[0].toUpperCase()+view.slice(1)}</button>)}</div>{calendarView==="day"&&<div className="day-navigation"><button disabled={selectedMealDay===0} onClick={()=>setSelectedMealDay(day=>Math.max(0,day-1))}>← Previous day</button><b>{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"][selectedMealDay]}</b><button disabled={selectedMealDay===6} onClick={()=>setSelectedMealDay(day=>Math.min(6,day+1))}>Next day →</button></div>}</section>
+          <div className={`meal-week ${calendarView}-meal-view`}>
+            {calendarEntries.map(({meals,day,monthDay}) => (
+              <article key={monthDay}>
                 <div className="meal-day">
-                  <span>{["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"][i]}</span>
-                  <b>{i === 1 || i === 5 ? "Recovery Day" : "Daily Meal Flow"}</b>
-                  <small>{i === 1 ? "Rest & restore" : "Training day"}</small>
+                  <span>{calendarView==="month"?`DAY ${monthDay}`:["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"][day]}</span>
+                  <b>{day === 1 || day === 5 ? "Recovery Day" : "Daily Meal Flow"}</b>
+                  <small>{day === 1 ? "Rest & restore" : "Training day"}</small>
                 </div>
                 <div className="meal-list">
                   {meals
                     .slice(0, prefs.mealsPerDay === 3 ? 3 : 4)
                     .map((meal, j) => {
-                      const recipe=recipeFor(meal);
                       return <div key={meal}>
                         <span>
                           {["MORNING", "MIDDAY", "EVENING", "SNACK"][j]}
@@ -2746,18 +2775,7 @@ function Meals({
                                 ? "Comforting finish · prep 25 min"
                                 : "Quick & familiar"}
                         </small>
-                        <details className="meal-recipe">
-                          <summary>View full recipe</summary>
-                          <div className="full-recipe">
-                            <header><div><span>MAKES</span><b>1 serving</b></div><div><span>PREP</span><b>{recipe.prepMinutes} min</b></div><div><span>COOK</span><b>{recipe.cookMinutes} min</b></div></header>
-                            <section><b>Ingredients with quantities</b>{recipe.ingredients.length?<ul>{recipe.ingredients.map(item=><li key={item}>{item}</li>)}</ul>:<p>Add ingredients under “What’s in your kitchen?” so Flow can build a complete pantry-based recipe without inventing foods.</p>}</section>
-                            {recipe.cookingGuides.length>0&&<section className="cooking-guides"><b>Cook these ingredients first</b><p className="cooking-guide-intro">Use these times and doneness cues before combining the finished dish.</p><ul>{recipe.cookingGuides.map(guide=><li key={guide}>{guide}</li>)}</ul></section>}
-                            {recipe.ingredients.length>0&&<section><b>Step-by-step instructions</b><ol>{recipe.instructions.map((step,index)=><li key={step}><span>{index+1}</span>{step}</li>)}</ol></section>}
-                            <section><b>Flavor profile &amp; exact seasoning</b><p>{recipe.flavor}</p></section>
-                            <footer><div><span>EST. CALORIES</span><b>{recipe.caloriesEstimate}</b></div><div><span>EST. PROTEIN</span><b>{recipe.proteinEstimate}g</b></div></footer>
-                            <small>Nutrition is an estimate and varies by brand, exact quantity, and cooking method. Cook meat, poultry, seafood, and eggs to safe temperatures.</small>
-                          </div>
-                        </details>
+                        <button className="open-full-recipe" onClick={()=>{setActiveRecipe({meal,day,slot:j});setRecipeGuideStep(0)}}>Full recipe &amp; video →</button>
                         <button aria-label={`Swap ${meal}`} onClick={()=>setPlanVersion(v=>v+1)}>↻</button>
                       </div>
                     })}
