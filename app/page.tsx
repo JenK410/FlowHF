@@ -26,6 +26,7 @@ type Workout = {
   exercises: Exercise[];
 };
 type HouseholdMember = { name:string; ageGroup:"Adult"|"Child"; likes:string; dislikes:string; allergies:string };
+type OffPlanMeal = { id:string; date:string; name:string; ingredients:string; servings:number; calories:number; protein:number; carbs:number; fat:number; source:"flow-estimate"|"label"; notes?:string };
 type LiveVideoRecipe={id:string;title:string;category:string;cuisine:string;image:string;videoId:string;videoUrl:string;sourceUrl:string;ingredients:string[];ingredientNames:string[];instructions:string[];tags:string[];creator?:string;viewCount?:number;servings?:number;calories?:number;protein?:number;carbs?:number;fat?:number};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
@@ -80,6 +81,7 @@ type Saved = {
   checkins: { date: string; score: number; energy: number }[];
   plan: Workout[];
   mealPrefs?: MealPrefs;
+  offPlanMeals?: OffPlanMeal[];
   goalStyle?: "happiness" | "date";
   voiceAnnouncements?: boolean;
   autoRestProgression?: boolean;
@@ -2177,6 +2179,24 @@ function Meals({
   const [liveRecipesLoading,setLiveRecipesLoading]=useState(false);
   const [recipeLibraryPage,setRecipeLibraryPage]=useState(0);
   const [recipeSearch,setRecipeSearch]=useState("");
+  const [showMealLogger,setShowMealLogger]=useState(false);
+  const [mealLog,setMealLog]=useState({name:"",ingredients:"",servings:1,calories:0,protein:0,carbs:0,fat:0,source:"flow-estimate" as OffPlanMeal["source"],notes:""});
+  const [mealLogMessage,setMealLogMessage]=useState("");
+  const nutrientLibrary=[
+    {match:/chicken/,calories:165,protein:31,carbs:0,fat:4},{match:/ground turkey|turkey/,calories:170,protein:22,carbs:0,fat:8},{match:/ground beef|beef/,calories:250,protein:26,carbs:0,fat:17},
+    {match:/egg/,calories:72,protein:6,carbs:.4,fat:5},{match:/english muffin/,calories:130,protein:5,carbs:25,fat:1},{match:/bread|toast/,calories:90,protein:4,carbs:17,fat:1},
+    {match:/cheese/,calories:110,protein:7,carbs:1,fat:9},{match:/rice/,calories:205,protein:4,carbs:45,fat:.4},{match:/pasta|macaroni/,calories:210,protein:7,carbs:42,fat:1},
+    {match:/black beans|kidney beans|beans/,calories:115,protein:8,carbs:20,fat:.5},{match:/tuna/,calories:120,protein:26,carbs:0,fat:1},{match:/salmon/,calories:206,protein:22,carbs:0,fat:12},
+    {match:/greek yogurt/,calories:100,protein:17,carbs:6,fat:0},{match:/yogurt/,calories:120,protein:8,carbs:17,fat:2},{match:/oat/,calories:150,protein:5,carbs:27,fat:3},
+    {match:/banana/,calories:105,protein:1,carbs:27,fat:.4},{match:/apple/,calories:95,protein:.5,carbs:25,fat:.3},{match:/potato/,calories:160,protein:4,carbs:37,fat:.2},
+    {match:/tortilla|wrap/,calories:140,protein:4,carbs:24,fat:4},{match:/avocado/,calories:240,protein:3,carbs:13,fat:22},{match:/olive oil|oil/,calories:119,protein:0,carbs:0,fat:14}
+  ];
+  const estimateMealMacros=()=>{
+    const lines=mealLog.ingredients.split(/\n|,/).map(line=>line.trim()).filter(Boolean);
+    const total=lines.reduce((sum,line)=>{const item=nutrientLibrary.find(food=>food.match.test(line.toLowerCase()));if(!item)return sum;const quantity=Math.max(.25,Math.min(12,Number(line.match(/\d+(?:\.\d+)?/)?.[0]||1)));return{calories:sum.calories+item.calories*quantity,protein:sum.protein+item.protein*quantity,carbs:sum.carbs+item.carbs*quantity,fat:sum.fat+item.fat*quantity}}, {calories:0,protein:0,carbs:0,fat:0});
+    const divisor=Math.max(1,mealLog.servings);setMealLog(current=>({...current,calories:Math.round(total.calories/divisor),protein:Math.round(total.protein/divisor),carbs:Math.round(total.carbs/divisor),fat:Math.round(total.fat/divisor),source:"flow-estimate"}));setMealLogMessage(total.calories?"Flow created an editable per-serving estimate. Check package labels for the closest count.":"Add each ingredient on its own line, or enter the package-label macros below.");
+  };
+  const saveOffPlanMeal=()=>{if(!mealLog.name.trim()||mealLog.calories<=0){setMealLogMessage("Add a meal name and estimate or enter its macros first.");return}const entry:OffPlanMeal={id:`meal-${Date.now()}`,date:new Date().toISOString(),name:mealLog.name.trim(),ingredients:mealLog.ingredients.trim(),servings:mealLog.servings,calories:mealLog.calories,protein:mealLog.protein,carbs:mealLog.carbs,fat:mealLog.fat,source:mealLog.source,notes:mealLog.notes.trim()};setData(current=>({...current,offPlanMeals:[...(current.offPlanMeals||[]),entry]}));setMealLog({name:"",ingredients:"",servings:1,calories:0,protein:0,carbs:0,fat:0,source:"flow-estimate",notes:""});setMealLogMessage("Meal added to today’s macros.");};
   useEffect(()=>{
     const timer=setTimeout(()=>setData(current=>({...current,mealPrefs:prefs})),200);
     return()=>clearTimeout(timer);
@@ -2905,6 +2925,11 @@ function Meals({
             </div>
           </section>
           <section className="meal-calendar-controls"><div><span>MEAL PLAN VIEW</span><h3>{calendarView==="day"?dateLabel(dateForWeekday(selectedMealDay),true):calendarView==="week"?`${dateForWeekday(0).toLocaleDateString(undefined,{month:"short",day:"numeric"})}–${dateForWeekday(6).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}`:monthName}</h3></div><div className="calendar-view-tabs">{(["day","week","month"] as const).map(view=><button key={view} className={calendarView===view?"selected":""} onClick={()=>setCalendarView(view)}>{view[0].toUpperCase()+view.slice(1)}</button>)}</div>{calendarView==="day"&&<div className="day-navigation"><button disabled={selectedMealDay===0} onClick={()=>setSelectedMealDay(day=>Math.max(0,day-1))}>← Previous day</button><b>{dateLabel(dateForWeekday(selectedMealDay))}</b><button disabled={selectedMealDay===6} onClick={()=>setSelectedMealDay(day=>Math.min(6,day+1))}>Next day →</button></div>}</section>
+          <section className="off-plan-meal-log">
+            <div className="off-plan-meal-head"><div><span>ATE SOMETHING DIFFERENT?</span><h3>Log your own meal</h3><p>Plans can bend. Add what you actually ate and Flow will count it with today’s macros—no “good” or “bad” labels.</p></div><button className="primary" onClick={()=>setShowMealLogger(open=>!open)}>{showMealLogger?"Close logger":"＋ Add my meal"}</button></div>
+            {showMealLogger&&<div className="off-plan-meal-form"><label>Meal or dish name<input value={mealLog.name} onChange={e=>setMealLog({...mealLog,name:e.target.value})} placeholder="Chicken and rice bowl"/></label><label className="meal-ingredient-entry">What was in it?<textarea rows={4} value={mealLog.ingredients} onChange={e=>setMealLog({...mealLog,ingredients:e.target.value})} placeholder={'1 chicken breast\n1 cup rice\n0.5 avocado\n1 tablespoon sauce'}/><small>Put each ingredient and amount on its own line. Flow’s estimate is editable, so package labels always win.</small></label><label>Recipe servings<input type="number" min="1" max="24" value={mealLog.servings} onChange={e=>setMealLog({...mealLog,servings:Math.max(1,+e.target.value||1)})}/></label><button className="estimate-macros" onClick={estimateMealMacros}>✦ Estimate macros from ingredients</button><div className="macro-entry-grid"><label>Calories<input type="number" min="0" value={mealLog.calories||""} onChange={e=>setMealLog({...mealLog,calories:+e.target.value||0})}/></label><label>Protein (g)<input type="number" min="0" value={mealLog.protein||""} onChange={e=>setMealLog({...mealLog,protein:+e.target.value||0})}/></label><label>Carbs (g)<input type="number" min="0" value={mealLog.carbs||""} onChange={e=>setMealLog({...mealLog,carbs:+e.target.value||0})}/></label><label>Fat (g)<input type="number" min="0" value={mealLog.fat||""} onChange={e=>setMealLog({...mealLog,fat:+e.target.value||0})}/></label></div><label className="macro-source-choice">Macro source<select value={mealLog.source} onChange={e=>setMealLog({...mealLog,source:e.target.value as OffPlanMeal["source"]})}><option value="flow-estimate">Flow estimate</option><option value="label">Package, restaurant, or recipe label</option></select></label><label>Optional note<input value={mealLog.notes} onChange={e=>setMealLog({...mealLog,notes:e.target.value})} placeholder="Half the sauce, shared fries…"/></label>{mealLogMessage&&<p className="meal-log-message">{mealLogMessage}</p>}<button className="primary save-off-plan-meal" onClick={saveOffPlanMeal}>Add to today</button></div>}
+            {(data.offPlanMeals||[]).filter(meal=>meal.date.slice(0,10)===new Date().toISOString().slice(0,10)).length>0&&<div className="today-macro-log"><div><span>TODAY’S FLEXIBLE MEALS</span><b>{(data.offPlanMeals||[]).filter(meal=>meal.date.slice(0,10)===new Date().toISOString().slice(0,10)).reduce((sum,meal)=>sum+meal.calories,0)} cal</b></div>{(data.offPlanMeals||[]).filter(meal=>meal.date.slice(0,10)===new Date().toISOString().slice(0,10)).map(meal=><article key={meal.id}><div><b>{meal.name}</b><small>{meal.source==="label"?"Label values":"Flow estimate"} · {meal.servings} {meal.servings===1?"serving":"servings"}</small></div><p><b>{meal.calories}</b> cal · <b>{meal.protein}g</b> protein · {meal.carbs}g carbs · {meal.fat}g fat</p></article>)}</div>}
+          </section>
           <div className={`meal-week ${calendarView}-meal-view`}>
             {calendarEntries.map(({meals,day,monthDay,date}) => (
               <article key={monthDay}>
