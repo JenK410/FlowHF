@@ -26,6 +26,7 @@ type Workout = {
   exercises: Exercise[];
 };
 type MealPrefs = {
+  dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
   dislikes: string[];
   extrasLiked: string;
@@ -956,6 +957,10 @@ function Builder({
   const builderWeightChange=mealDraft.weight&&mealDraft.goalWeight?Math.abs(mealDraft.weight-mealDraft.goalWeight):0;
   const builderWeeklyChange=builderWeightChange&&builderTargetWeeks?builderWeightChange/builderTargetWeeks:0;
   const updateMeal = (changes: Partial<MealPrefs>) => setDraft({ ...draft, mealPrefs: { ...mealDraft, ...changes } });
+  const setBuilderDietPattern=(dietPattern:DietPattern)=>{
+    const allowed=compatibleFoods(dietPattern);
+    updateMeal({dietPattern,likes:mealDraft.likes.filter(food=>allowed.has(food)),dislikes:mealDraft.dislikes.filter(food=>allowed.has(food))});
+  };
   const toggleMealFood = (food: string) => {
     const liked = mealDraft.likes.includes(food);
     const disliked = mealDraft.dislikes.includes(food);
@@ -964,7 +969,7 @@ function Builder({
       dislikes: liked ? [...mealDraft.dislikes, food] : disliked ? mealDraft.dislikes.filter((x) => x !== food) : mealDraft.dislikes,
     });
   };
-  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach : true;
+  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step===6 ? !!mealDraft.dietPattern : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach : true;
   const next = () =>
     step < 20
       ? setStep(step + 1)
@@ -974,7 +979,9 @@ function Builder({
       <Header
         eyebrow={`STEP ${step} OF 20`}
         title={
-          step >= 6 && step <= 14
+          step === 6
+            ? "How do you like to eat?"
+            : step >= 7 && step <= 14
             ? `Foods you enjoy · ${foodGroups[step - 6].name}`
             : [
             "Tell Flow what you want",
@@ -1130,11 +1137,14 @@ function Builder({
         )}
         {step >= 6 && step <= 14 && (
           <div className="onboarding-foods">
+            {step===6&&<EatingPatternPicker value={mealDraft.dietPattern} set={setBuilderDietPattern}/>}
+            {mealDraft.dietPattern&&<>
             <p className="helper">Choose what you like, dislike, or feel neutral about. You can leave every option blank.</p>
             <h3><span aria-hidden="true">{foodGroups[step - 6].icon}</span> {foodGroups[step - 6].name}</h3>
             <div className="food-grid">
-              {foodGroups[step - 6].foods.map((food) => <button key={food} className={mealDraft.likes.includes(food) ? "liked" : mealDraft.dislikes.includes(food) ? "disliked" : ""} onClick={() => toggleMealFood(food)}>{food}<small>{mealDraft.likes.includes(food) ? "Like" : mealDraft.dislikes.includes(food) ? "Dislike" : "Neutral"}</small></button>)}
+              {foodGroups[step - 6].foods.filter(food=>foodAllowed(mealDraft.dietPattern,foodGroups[step-6].name,food)).map((food) => <button key={food} className={mealDraft.likes.includes(food) ? "liked" : mealDraft.dislikes.includes(food) ? "disliked" : ""} onClick={() => toggleMealFood(food)}>{food}<small>{mealDraft.likes.includes(food) ? "Like" : mealDraft.dislikes.includes(food) ? "Dislike" : "Neutral"}</small></button>)}
             </div>
+            </>}
           </div>
         )}
         {step === 15 && (
@@ -1935,7 +1945,31 @@ const foodGroups = [
     ],
   },
 ];
+type DietPattern = NonNullable<MealPrefs["dietPattern"]>;
+const dietPatterns:{name:DietPattern;icon:string;description:string}[]=[
+  {name:"Omnivore",icon:"◌",description:"A little of everything—the plate has no cliques."},
+  {name:"Carnivore",icon:"◉",description:"Animal foods lead the parade. Vegetables may wave from afar."},
+  {name:"Vegetarian",icon:"♧",description:"Plants, eggs, and dairy—no meat invited to dinner."},
+  {name:"Vegan",icon:"❀",description:"Powered entirely by plants. The beans are feeling important."},
+  {name:"Pescatarian",icon:"≈",description:"Vegetarian-ish, but seafood still has a reservation."},
+];
+const animalMeats=new Set(["Chicken","Turkey","Ground beef","Steak","Pork","Ham","Bacon"]);
+const seafood=new Set(["Salmon","Tuna","Shrimp","White fish"]);
+const eggsDairy=new Set(["Eggs","Greek yogurt","Milk","Cheddar","Mozzarella","Cream cheese","Cottage cheese","Regular yogurt","Butter","Sour cream","Ice cream","Pudding","Cheese & crackers"]);
+const veganProteins=new Set(["Tofu","Tempeh","Beans","Lentils","Chickpeas"]);
+const plantDairy=new Set(["Almond milk","Oat milk","Soy milk","Dairy-free cheese"]);
+const foodAllowed=(pattern:DietPattern|undefined,group:string,food:string)=>{
+  if(!pattern||pattern==="Omnivore")return true;
+  if(["Flavors & sauces","Cuisines","Textures"].includes(group))return true;
+  if(pattern==="Carnivore")return animalMeats.has(food)||seafood.has(food)||eggsDairy.has(food);
+  if(pattern==="Vegan")return !animalMeats.has(food)&&!seafood.has(food)&&!eggsDairy.has(food)&&(group!=="Proteins"||veganProteins.has(food));
+  if(pattern==="Vegetarian")return !animalMeats.has(food)&&!seafood.has(food);
+  return !animalMeats.has(food);
+};
+const compatibleFoods=(pattern:DietPattern)=>new Set(foodGroups.flatMap(group=>group.foods.filter(food=>foodAllowed(pattern,group.name,food))));
+const EatingPatternPicker=({value,set}:{value:DietPattern|undefined;set:(pattern:DietPattern)=>void})=><section className="diet-pattern-picker"><div><span>START HERE</span><h3>How do you like to eat?</h3><p>Choose one so Flow only shows foods that fit. You can change it anytime.</p></div><div>{dietPatterns.map(pattern=><button key={pattern.name} className={value===pattern.name?"selected":""} onClick={()=>set(pattern.name)}><i>{pattern.icon}</i><b>{pattern.name}</b><small>{pattern.description}</small></button>)}</div></section>;
 const defaultMeals: MealPrefs = {
+  dietPattern: undefined,
   likes: [],
   dislikes: [],
   extrasLiked: "",
@@ -2001,14 +2035,18 @@ function Meals({
         [other]: p[other].filter((x) => x !== food),
       };
     });
+  const setMealDietPattern=(dietPattern:DietPattern)=>{
+    const allowed=compatibleFoods(dietPattern);
+    setPrefs(current=>({...current,dietPattern,likes:current.likes.filter(food=>allowed.has(food)),dislikes:current.dislikes.filter(food=>allowed.has(food))}));
+  };
   const save = () => {
     setData({ ...data, mealPrefs: prefs });
     setMode("plan");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const pantryItems = (prefs.pantry || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
-  const protein =
-    prefs.likes.find((x) => foodGroups[0].foods.includes(x)) || "chicken";
+  const defaultProtein=prefs.dietPattern==="Vegan"?"tofu":prefs.dietPattern==="Pescatarian"?"salmon":prefs.dietPattern==="Vegetarian"?"eggs":"chicken";
+  const protein = prefs.likes.find((x) => foodGroups[0].foods.includes(x)) || defaultProtein;
   const fruit =
     prefs.likes.find((x) => foodGroups[2].foods.includes(x)) || "berries";
   const veg =
@@ -2049,6 +2087,24 @@ function Meals({
     [`Protein-forward ${protein} breakfast`, `${protein} loaded ${veg} bowl`, `One-pan ${protein} and ${veg}`, "Egg and cheese snack"],
     [`Egg and ${veg} breakfast`, `${protein} use-it-up salad`, `Slow-simmered ${protein} and ${veg}`, "Cheese and vegetables"],
   ];
+  const veganTemplates=[
+    [`${fruit} oat breakfast bowl`,`${protein} and ${starch} power bowl`,`Sheet-pan ${protein} with ${veg}`,`${fruit} smoothie`],
+    [`Savory ${protein} breakfast hash`,`${protein} crunch salad`,`Cozy ${protein} and ${starch} skillet`,`${fruit} with oat yogurt`],
+    [`${fruit} oat pancakes`,`${protein} and cucumber rice bowl`,`${protein}, potato and ${veg} plate`,`Hummus and vegetables`],
+    [`Warm ${protein} breakfast bowl`,`Leftover ${protein} wrap`,`${protein} taco skillet`,`${fruit} smoothie`],
+    [`${fruit} oat yogurt crunch`,`${veg} and ${protein} soup`,`Grandma Flow lentil loaf plate`,`Seasoned popcorn`],
+    [`Protein oats with ${fruit}`,`${protein} loaded potato`,`One-pan ${protein}, ${starch} and ${veg}`,`Fruit and nuts`],
+    [`Tofu and ${veg} breakfast scramble`,`Use-it-up kitchen bowl`,`Slow-simmered ${protein} and ${veg}`,`Hummus and vegetables`],
+  ];
+  const carnivoreTemplates=[
+    [`Egg and ${protein} breakfast skillet`,`${protein} and cheese plate`,`Roasted ${protein} with eggs`,`Greek yogurt`],
+    [`Savory egg bowl`,`${protein} roll-ups`,`Pan-seared ${protein} with cottage cheese`,`Cheese crisps`],
+    [`Egg and cheese omelet`,`${protein} protein bowl`,`Slow-roasted ${protein}`,`Greek yogurt`],
+    [`${protein} breakfast scramble`,`Leftover ${protein} plate`,`${protein} and egg skillet`,`Cottage cheese`],
+    [`Greek yogurt breakfast`,`${protein} and cheese bowl`,`Grandma Flow ${protein} meatloaf`,`Hard-boiled eggs`],
+    [`Egg and ${protein} plate`,`${protein} with cottage cheese`,`One-pan ${protein} and eggs`,`Cheese roll-ups`],
+    [`Cheese omelet`,`Use-it-up protein bowl`,`Slow-simmered ${protein}`,`Greek yogurt`],
+  ];
   const pantryMeal = (index: number) => pantryItems[(index + planVersion) % pantryItems.length];
   const pantryDish = (day: number, meal: number) => {
     const first = pantryMeal(day * 2 + meal);
@@ -2072,7 +2128,7 @@ function Meals({
   };
   const pantryOnlyDays = pantryItems.length ? Array.from({length: 7}, (_, day) =>
     Array.from({length: Math.min(4, Math.max(3, prefs.mealsPerDay))}, (_, meal) => pantryDish(day, meal))) : [];
-  const selectedTemplates = prefs.macroApproach==="keto" ? ketoTemplates : dayTemplates;
+  const selectedTemplates = prefs.dietPattern==="Carnivore"?carnivoreTemplates:prefs.dietPattern==="Vegan"?veganTemplates:prefs.macroApproach==="keto" ? ketoTemplates : dayTemplates;
   const expandedDays = planVersion % 2 ? [...selectedTemplates.slice(3), ...selectedTemplates.slice(0, 3)] : selectedTemplates;
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
   const flavorPantry:Record<string,string[]>={
@@ -2085,7 +2141,8 @@ function Meals({
   };
   const selectedFlavorStyles=prefs.flavorStyles||[];
   const seasoningGroceries=prefs.pantryOnly===false&&(prefs.seasons||prefs.learnSpices)?[...new Set(selectedFlavorStyles.flatMap(style=>flavorPantry[style]||[]))]:[];
-  const staples = [...(prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"]),...seasoningGroceries];
+  const dietStaples=prefs.dietPattern==="Carnivore"?[protein,"eggs","cheese","Greek yogurt", "cottage cheese"]:prefs.dietPattern==="Vegan"?[protein,starch,veg,fruit,"oats","hummus","onion","garlic","low-sodium vegetable broth","whole-grain wraps"]:prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
+  const staples = [...dietStaples,...seasoningGroceries];
   const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const itemPrice = (item:string) => {
     if (/chicken|turkey|beef|pork|fish|salmon|shrimp/i.test(item)) return 5.48;
@@ -2246,6 +2303,8 @@ function Meals({
           <div className="stepper meal-question-progress">{Array.from({length:7},(_,i)=><i key={i} className={i<=setupStep?"done":""}/>)}</div>
           <section className="food-picker">
             {setupStep === 0 && <>
+            <EatingPatternPicker value={prefs.dietPattern} set={setMealDietPattern}/>
+            {prefs.dietPattern&&<>
             <div className="food-tabs">
               {foodGroups.map((g, i) => (
                 <button
@@ -2276,7 +2335,7 @@ function Meals({
                 </div>
               </div>
               <div className="food-grid">
-                {foodGroups[category].foods.map((food) => (
+                {foodGroups[category].foods.filter(food=>foodAllowed(prefs.dietPattern,foodGroups[category].name,food)).map((food) => (
                   <button
                     key={food}
                     className={
@@ -2312,6 +2371,7 @@ function Meals({
                 ))}
               </div>
             </div>
+            </>}
             </>}
             <div className="food-content meal-question-page">
               {setupStep === 1 && <>
@@ -2429,7 +2489,7 @@ function Meals({
               {prefs.macroApproach==="keto"&&<div className="nutrition-note"><b>Keto-style selected</b><p>Flow will emphasize very low-carbohydrate meals built from your approved foods. Keto may require clinical guidance for diabetes medicines, kidney or liver conditions, pregnancy, or a history of disordered eating.</p></div>}
               {targetDays>0&&<div className={`goal-date-summary ${paceNeedsCare?"careful":""}`}><span>YOUR GOAL TIMELINE</span><b>{targetDays} days · {targetWeeks} weeks</b><p>{weightChange?`${weightChange.toFixed(1)} ${weightUnitLabel} total · about ${weeklyChange.toFixed(2)} ${weightUnitLabel} per week implied by that date.`:"Add current and goal weight to see the weekly pace."}</p>{paceNeedsCare&&<small>That pace may be too aggressive for many people. Flow will not crash-restrict meals; consider a later date and review the goal with a qualified professional.</small>}</div>}
               </>}
-              <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
+              <div className="form-actions meal-form-actions"><button className="secondary" disabled={setupStep===0} onClick={()=>setSetupStep(x=>Math.max(0,x-1))}>← Back</button><button className="primary" disabled={setupStep===0&&!prefs.dietPattern} onClick={()=>setupStep<6?setSetupStep(x=>x+1):save()}>{setupStep===6?"✦ Build my meal flow":"Continue →"}</button></div>
             </div>
           </section>
         </>
