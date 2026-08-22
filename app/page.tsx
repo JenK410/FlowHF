@@ -38,6 +38,7 @@ type MealPrefs = {
   mealIdeas?: string;
   seasons?: boolean | null;
   learnSpices?: boolean;
+  flavorStyles?: string[];
   weight?: number;
   weightUnit?: "lb" | "kg";
   macroGoal?: "lose" | "maintain" | "gain";
@@ -1943,6 +1944,7 @@ const defaultMeals: MealPrefs = {
   mealIdeas: "",
   seasons: null,
   learnSpices: false,
+  flavorStyles: [],
   weightUnit: undefined,
   macroGoal: undefined,
   macroApproach: undefined,
@@ -2065,7 +2067,17 @@ function Meals({
   const selectedTemplates = prefs.macroApproach==="keto" ? ketoTemplates : dayTemplates;
   const expandedDays = planVersion % 2 ? [...selectedTemplates.slice(3), ...selectedTemplates.slice(0, 3)] : selectedTemplates;
   const days = prefs.pantryOnly !== false && pantryItems.length ? pantryOnlyDays : expandedDays;
-  const staples = prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"];
+  const flavorPantry:Record<string,string[]>={
+    "Southern & soul-food inspired":["smoked paprika","garlic powder","onion powder","dried thyme"],
+    "Mexican inspired":["chili powder","ground cumin","dried oregano","lime"],
+    "Caribbean inspired":["ground allspice","dried thyme","paprika","lime"],
+    "Mediterranean inspired":["dried oregano","garlic powder","lemon","black pepper"],
+    "Cajun & Creole inspired":["paprika","garlic powder","onion powder","dried thyme"],
+    "East Asian inspired":["ground ginger","garlic powder","low-sodium soy sauce","rice vinegar"],
+  };
+  const selectedFlavorStyles=prefs.flavorStyles||[];
+  const seasoningGroceries=prefs.pantryOnly===false&&(prefs.seasons||prefs.learnSpices)?[...new Set(selectedFlavorStyles.flatMap(style=>flavorPantry[style]||[]))]:[];
+  const staples = [...(prefs.macroApproach==="keto"?[protein,veg,"eggs","cheese","Greek yogurt","cucumber","leafy greens","low-sodium broth"]:[protein, starch, veg, fruit, "eggs", "Greek yogurt", "onion", "garlic", "low-sodium broth", "whole-grain wraps"]),...seasoningGroceries];
   const groceryItems = [...new Set(staples)].filter(item => !pantryItems.some(p => p.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(p.toLowerCase())));
   const itemPrice = (item:string) => {
     if (/chicken|turkey|beef|pork|fish|salmon|shrimp/i.test(item)) return 5.48;
@@ -2099,6 +2111,23 @@ function Meals({
     const allowedRecipeItems=prefs.pantryOnly!==false&&pantryItems.length?pantryItems:[...pantryItems,...groceryItems];
     const used = allowedRecipeItems.filter(item => meal.toLowerCase().includes(item.toLowerCase()));
     const lower=meal.toLowerCase();
+    const requestedStyle=selectedFlavorStyles[(Math.abs(meal.length+planVersion))%Math.max(1,selectedFlavorStyles.length)];
+    const flavorStyle=/taco/i.test(meal)&&selectedFlavorStyles.includes("Mexican inspired")?"Mexican inspired":requestedStyle;
+    const flavorProfiles:Record<string,string>={
+      "Southern & soul-food inspired":"For 1 serving, combine ½ tsp smoked paprika, ¼ tsp garlic powder, ¼ tsp onion powder, ⅛ tsp dried thyme, ⅛ tsp black pepper, and up to ⅛ tsp salt. Season the protein before cooking; finish vegetables with 1 tsp lemon juice or vinegar for brightness.",
+      "Mexican inspired":"For 1 serving, combine ½ tsp chili powder, ¼ tsp ground cumin, ¼ tsp dried oregano, ¼ tsp garlic powder, and up to ⅛ tsp salt. Toast the blend in the pan for 20 seconds, then finish with 1–2 tsp lime juice.",
+      "Caribbean inspired":"For 1 serving, combine ¼ tsp dried thyme, ¼ tsp paprika, ¼ tsp garlic powder, a small pinch of ground allspice, black pepper, and up to ⅛ tsp salt. Rub on before cooking and finish with 1–2 tsp lime juice.",
+      "Mediterranean inspired":"For 1 serving, combine ½ tsp dried oregano, ¼ tsp garlic powder, ⅛ tsp black pepper, and up to ⅛ tsp salt. Add before cooking, then finish with 1–2 tsp lemon juice and fresh herbs if available.",
+      "Cajun & Creole inspired":"For 1 serving, combine ½ tsp paprika, ¼ tsp garlic powder, ¼ tsp onion powder, ⅛ tsp dried thyme, ⅛ tsp black pepper, and cayenne to taste. Add before browning; use up to ⅛ tsp salt only after tasting.",
+      "East Asian inspired":"For 1 serving, mix 1 tsp low-sodium soy sauce, 1 tsp rice vinegar, ¼ tsp ground ginger, and ¼ tsp garlic powder. Add during the final 2 minutes of cooking so it glazes without burning.",
+    };
+    const flavor=prefs.seasons===false&&!prefs.learnSpices
+      ? "No seasoning added. Cook it plainly and use only ingredients you confirmed."
+      : flavorStyle&&flavorProfiles[flavorStyle]
+        ? `${flavorStyle}: ${flavorProfiles[flavorStyle]}`
+        : prefs.learnSpices
+          ? "Beginner all-purpose flavor: for 1 serving use ¼ tsp smoked paprika, ¼ tsp garlic powder, ⅛ tsp onion powder, a pinch of black pepper, and up to ⅛ tsp salt. Mix first, add before cooking, then taste before adding more."
+          : "Season to taste with ingredients from your kitchen. Start with ¼ teaspoon total seasoning per serving, cook, taste, and increase in ⅛-teaspoon steps.";
     const findAllowed=(pattern:RegExp)=>allowedRecipeItems.find(item=>pattern.test(item));
     const dishIngredients=prefs.pantryOnly!==false?[]:[
       /oat|pancake/.test(lower)?findAllowed(/oat/i):undefined,
@@ -2177,7 +2206,7 @@ function Meals({
     ];
     const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|fish|egg|tofu|yogurt|beans/i.test(item))?26:14;
     const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
-    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,caloriesEstimate,proteinEstimate};
+    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,caloriesEstimate,proteinEstimate,flavor};
   };
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
@@ -2323,6 +2352,7 @@ function Meals({
                 </div>
                 <div className="seasoning-choice"><b>Do you normally season your food?</b><div><button className={prefs.seasons===true?"selected":""} onClick={()=>setPrefs({...prefs,seasons:true})}>Yes, bring the flavor</button><button className={prefs.seasons===false?"selected":""} onClick={()=>setPrefs({...prefs,seasons:false})}>Not really</button></div></div>
                 {prefs.seasons===false&&<div className="spice-invite"><p><b>Want Grandma Flow to teach you?</b><small>Recipes will include friendly, exact spice measurements and explain when to add them—bold flavor, sensible sodium.</small></p><button className={prefs.learnSpices?"selected":""} onClick={()=>setPrefs({...prefs,learnSpices:!prefs.learnSpices})}>{prefs.learnSpices?"✓ Teach me":"Yes, teach me"}</button></div>}
+                {(prefs.seasons===true||prefs.learnSpices)&&<div className="flavor-style-picker"><div><b>Which food traditions and flavors do you enjoy?</b><small>Choose as many as you like. Flow uses cuisine-inspired seasoning profiles while keeping every recipe approachable.</small></div><div>{Object.keys(flavorPantry).map(style=><button key={style} className={(prefs.flavorStyles||[]).includes(style)?"selected":""} onClick={()=>setPrefs({...prefs,flavorStyles:(prefs.flavorStyles||[]).includes(style)?(prefs.flavorStyles||[]).filter(item=>item!==style):[...(prefs.flavorStyles||[]),style]})}>{(prefs.flavorStyles||[]).includes(style)?"✓ ":"+ "}{style}</button>)}</div></div>}
                 <label className="money-toggle"><input type="checkbox" checked={prefs.moneySaver||false} onChange={e=>setPrefs({...prefs,moneySaver:e.target.checked})}/><span><b>Money Saver mode</b><small>Favor frozen and store-brand foods, economical proteins, planned leftovers, and batch recipes. Great for frozen ground turkey or a flavorful half-turkey, half-70/30-beef blend.</small></span></label>
               </section>
               }
@@ -2470,7 +2500,7 @@ function Meals({
                             <header><div><span>MAKES</span><b>1 serving</b></div><div><span>PREP</span><b>{recipe.prepMinutes} min</b></div><div><span>COOK</span><b>{recipe.cookMinutes} min</b></div></header>
                             <section><b>Ingredients with quantities</b>{recipe.ingredients.length?<ul>{recipe.ingredients.map(item=><li key={item}>{item}</li>)}</ul>:<p>Add ingredients under “What’s in your kitchen?” so Flow can build a complete pantry-based recipe without inventing foods.</p>}</section>
                             {recipe.ingredients.length>0&&<section><b>Step-by-step instructions</b><ol>{recipe.instructions.map((step,index)=><li key={step}><span>{index+1}</span>{step}</li>)}</ol></section>}
-                            <section><b>Flavor it your way</b><p>{prefs.seasons===false&&!prefs.learnSpices?"Keep it plain, or choose the seasoning lesson in your preferences.":prefs.learnSpices?"If these spices are in your confirmed kitchen: use ¼ tsp garlic powder, ¼ tsp smoked paprika, and a pinch each of salt and pepper per serving. Taste before adding more.":"Use only seasonings from your confirmed kitchen list, tasting gradually as you cook."}</p></section>
+                            <section><b>Flavor profile &amp; exact seasoning</b><p>{recipe.flavor}</p></section>
                             <footer><div><span>EST. CALORIES</span><b>{recipe.caloriesEstimate}</b></div><div><span>EST. PROTEIN</span><b>{recipe.proteinEstimate}g</b></div></footer>
                             <small>Nutrition is an estimate and varies by brand, exact quantity, and cooking method. Cook meat, poultry, seafood, and eggs to safe temperatures.</small>
                           </div>
