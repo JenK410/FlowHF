@@ -2152,6 +2152,9 @@ function Meals({
   );
   const [setupStep, setSetupStep] = useState(0);
   const [category, setCategory] = useState(0);
+  const [foodSearch,setFoodSearch]=useState("");
+  const [customFood,setCustomFood]=useState("");
+  const [visibleFoodCount,setVisibleFoodCount]=useState(18);
   const [planVersion, setPlanVersion] = useState(0);
   const householdAdults=Math.max(1,prefs.householdAdults||1);
   const householdChildren=Math.max(0,prefs.householdChildren||0);
@@ -2194,6 +2197,16 @@ function Meals({
         [other]: p[other].filter((x) => x !== food),
       };
     });
+  const addCustomFood=(kind:"likes"|"dislikes")=>{
+    const food=customFood.trim();
+    if(!food)return;
+    setPrefs(current=>({
+      ...current,
+      [kind]:current[kind].some(item=>item.toLowerCase()===food.toLowerCase())?current[kind]:[...current[kind],food],
+      [kind==="likes"?"dislikes":"likes"]:current[kind==="likes"?"dislikes":"likes"].filter(item=>item.toLowerCase()!==food.toLowerCase()),
+    }));
+    setCustomFood("");
+  };
   const setMealDietPattern=(dietPattern:DietPattern)=>{
     const allowed=compatibleFoods(dietPattern);
     setPrefs(current=>({...current,dietPattern,likes:current.likes.filter(food=>allowed.has(food)),dislikes:current.dislikes.filter(food=>allowed.has(food))}));
@@ -2565,7 +2578,7 @@ function Meals({
                 <button
                   key={g.name}
                   className={category === i ? "active" : ""}
-                  onClick={() => setCategory(i)}
+                  onClick={() => {setCategory(i);setFoodSearch("");setVisibleFoodCount(18)}}
                 >
                   <span>{g.icon}</span>
                   {g.name}
@@ -2589,8 +2602,13 @@ function Meals({
                   Dislike
                 </div>
               </div>
+              <div className="endless-food-tools">
+                <label><span>Search this category</span><input value={foodSearch} onChange={e=>{setFoodSearch(e.target.value);setVisibleFoodCount(18)}} placeholder={`Search ${foodGroups[category].name.toLowerCase()}…`}/></label>
+                <div><label><span>Add anything we missed</span><input value={customFood} onChange={e=>setCustomFood(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addCustomFood("likes")}}} placeholder="Brand, ingredient, dish, texture…"/></label><button onClick={()=>addCustomFood("likes")}>♡ I like it</button><button onClick={()=>addCustomFood("dislikes")}>× Never</button></div>
+                <p><b>Your options never end here.</b> Type any food, brand, cultural dish, preparation, or texture—even if it is not one of Flow’s suggestions.</p>
+              </div>
               <div className="food-grid">
-                {foodGroups[category].foods.filter(food=>foodAllowed(prefs.dietPattern,foodGroups[category].name,food)).map((food) => (
+                {foodGroups[category].foods.filter(food=>foodAllowed(prefs.dietPattern,foodGroups[category].name,food)).filter(food=>food.toLowerCase().includes(foodSearch.trim().toLowerCase())).slice(0,visibleFoodCount).map((food) => (
                   <button
                     key={food}
                     className={
@@ -2625,6 +2643,8 @@ function Meals({
                   </button>
                 ))}
               </div>
+              {foodGroups[category].foods.filter(food=>foodAllowed(prefs.dietPattern,foodGroups[category].name,food)).filter(food=>food.toLowerCase().includes(foodSearch.trim().toLowerCase())).length>visibleFoodCount&&<button className="load-more-foods" onClick={()=>setVisibleFoodCount(count=>count+18)}>Show more options ↓</button>}
+              {foodSearch&&foodGroups[category].foods.filter(food=>foodAllowed(prefs.dietPattern,foodGroups[category].name,food)).filter(food=>food.toLowerCase().includes(foodSearch.trim().toLowerCase())).length===0&&<div className="no-food-search"><b>No preset match—and that’s okay.</b><span>Type it above and mark it as a like or a never. Flow will remember your exact wording.</span></div>}
             </div>
             </>}
             </>}

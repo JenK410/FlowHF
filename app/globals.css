@@ -3200,6 +3200,10 @@ button{min-height:40px}.primary{display:inline-flex;align-items:center;justify-c
   }
 }
 
+/* Endless preference discovery */
+.endless-food-tools{margin:18px 0;padding:16px;border:1px solid #d7e8e2;border-radius:15px;background:linear-gradient(135deg,#f1fbf7,#fff)}.endless-food-tools>label,.endless-food-tools>div label{display:grid;gap:6px;min-width:0}.endless-food-tools label span{font-size:9px;font-weight:800;letter-spacing:.04em;color:#547f72}.endless-food-tools input{width:100%;min-height:44px;border:1px solid #cfe0da;border-radius:11px;background:#fff;padding:11px 13px;color:var(--ink);font:inherit}.endless-food-tools>div{display:grid;grid-template-columns:minmax(220px,1fr) auto auto;align-items:end;gap:9px;margin-top:10px}.endless-food-tools button,.load-more-foods{border:1px solid #bcdacf;background:#fff;border-radius:11px;padding:10px 14px;color:var(--ink);font-weight:750}.endless-food-tools>p{margin:12px 0 0;font-size:10px;line-height:1.5;color:var(--muted)}.load-more-foods{display:block;margin:16px auto 2px;min-width:210px}.no-food-search{display:flex;flex-direction:column;gap:4px;margin:12px 0;padding:14px;border-radius:12px;background:#fff8e9;color:var(--ink)}.no-food-search span{font-size:10px;color:var(--muted)}
+@media(max-width:720px){.endless-food-tools>div{grid-template-columns:1fr 1fr}.endless-food-tools>div label{grid-column:1/3}.endless-food-tools button{width:100%}}
+
 /* Desktop browser fit and shared alignment */
 img,
 video,
