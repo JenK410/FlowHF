@@ -2342,8 +2342,8 @@ function Meals({
     },
     "usda baked tilapia fish fillets":{
       servings:6,videoId:"KcT9niQFMz4",sourceLabel:"Official USDA Food and Nutrition Service recipe video",sourceUrl:"https://www.youtube.com/watch?v=KcT9niQFMz4",
-      prepMinutes:10,cookMinutes:15,caloriesEstimate:156,proteinEstimate:23,
-      ingredients:["6 tilapia fillets (about 4 ounces each)","Whole-wheat seasoned breadcrumbs","Herbs de Provence","Reduced-fat mayonnaise","Nonstick cooking spray"],
+      prepMinutes:15,cookMinutes:15,caloriesEstimate:102,proteinEstimate:16,
+      ingredients:["Nonstick cooking spray","1 pound 2 ounces tilapia fillets, thawed (about 3 ounces each)","⅓ cup seasoned whole-wheat breadcrumbs","1¼ teaspoons dried Herbs de Provence seasoning blend","1 tablespoon plus 1 teaspoon reduced-fat mayonnaise"],
       cookingGuides:["Bake at 400°F for about 15 minutes.","Fish must reach 145°F and flake easily with a fork."],
       instructions:["Heat the oven to 400°F and coat a baking pan with nonstick cooking spray.","Place the tilapia fillets in one layer on the prepared pan.","Spread a thin, even layer of reduced-fat mayonnaise over each fillet.","Combine the breadcrumbs and Herbs de Provence, then press the mixture gently onto the top of each fillet.","Bake about 15 minutes, until the thickest part reaches 145°F. Divide into 6 servings."],
       flavor:"Herbs de Provence season the crisp breadcrumb topping in the matching USDA demonstration."
