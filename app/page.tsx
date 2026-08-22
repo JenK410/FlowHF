@@ -2376,6 +2376,22 @@ function Meals({
     const skillet=/skillet|hash|scramble/i.test(meal);
     const prepMinutes=ingredients.length>1?10:5;
     const cookMinutes=smoothie||oats||yogurtCup?0:pancakes||omelet?12:loadedPotato?15:oven?25:simmer?30:bowl?15:18;
+    const cookingGuideFor=(item:string)=>{
+      if(/chicken|turkey/i.test(item))return `${item}: cook 6–8 minutes per side in a skillet or until the thickest part reaches 165°F; ground poultry should also reach 165°F.`;
+      if(/ground beef|bison|plant-based ground/i.test(item))return `${item}: crumble in a skillet over medium heat for 7–10 minutes, stirring often; ground beef or bison should reach 160°F.`;
+      if(/steak|beef roast|lamb/i.test(item))return `${item}: cook using the recipe method until it reaches your preferred safe doneness; use a food thermometer and allow a 3-minute rest.`;
+      if(/pork|ham/i.test(item))return `${item}: cook until the center reaches 145°F, then rest for 3 minutes; reheat precooked ham to 165°F when appropriate.`;
+      if(/salmon|tuna|shrimp|white fish|cod|tilapia|sardine|crab|scallop/i.test(item))return `${item}: cook about 3–5 minutes per side, depending on thickness, until opaque and 145°F; shrimp and scallops should be firm and opaque.`;
+      if(/egg/i.test(item))return `${item}: cook 3–6 minutes, depending on the dish, until whites and yolks are set; egg mixtures should reach 160°F.`;
+      if(/tofu|tempeh|seitan|soy curl|plant-based chicken/i.test(item))return `${item}: pat dry, cut evenly, and cook in a skillet over medium heat for 6–10 minutes, turning until hot and browned on several sides.`;
+      if(/rice/i.test(item))return `${item}: combine 1 part rice with the package-directed amount of water, cover, and simmer about 15–20 minutes; rest covered 5 minutes before fluffing.`;
+      if(/quinoa/i.test(item))return `${item}: rinse, combine 1 part quinoa with 2 parts water, cover, and simmer 15 minutes; rest 5 minutes.`;
+      if(/pasta|noodle|couscous/i.test(item))return `${item}: cook in simmering water according to the package, usually 8–12 minutes, then drain when tender.`;
+      if(/potato/i.test(item))return `${item}: pierce and microwave 5–8 minutes, turning once, or roast at 400°F for 25–35 minutes, until easily pierced with a fork.`;
+      if(/lentil|split pea|beans/i.test(item))return `${item}: simmer in water until tender—about 20–30 minutes for lentils or split peas and 45–90 minutes for soaked dried beans. Canned beans only need 3–5 minutes of reheating.`;
+      return "";
+    };
+    const cookingGuides=[...new Set(ingredients.map(cookingGuideFor).filter(Boolean))];
     const instructions=smoothie?[
       `Add ${ingredients.map(amountFor).join(", ")} to a blender, placing softer ingredients closest to the blade.`,
       "Add ¼ cup cold water at a time and blend for 30 seconds until smooth.",
@@ -2439,7 +2455,7 @@ function Meals({
     ];
     const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|egg|tofu|tempeh|seitan|edamame|tvp|soy curl|yogurt|beans|lentil|chickpea/i.test(item))?26:14;
     const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
-    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,caloriesEstimate,proteinEstimate,flavor};
+    return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor};
   };
   const useLocation = () => {
     setPrefs({...prefs, locationChoice:"location"});
@@ -2735,6 +2751,7 @@ function Meals({
                           <div className="full-recipe">
                             <header><div><span>MAKES</span><b>1 serving</b></div><div><span>PREP</span><b>{recipe.prepMinutes} min</b></div><div><span>COOK</span><b>{recipe.cookMinutes} min</b></div></header>
                             <section><b>Ingredients with quantities</b>{recipe.ingredients.length?<ul>{recipe.ingredients.map(item=><li key={item}>{item}</li>)}</ul>:<p>Add ingredients under “What’s in your kitchen?” so Flow can build a complete pantry-based recipe without inventing foods.</p>}</section>
+                            {recipe.cookingGuides.length>0&&<section className="cooking-guides"><b>Cook these ingredients first</b><p className="cooking-guide-intro">Use these times and doneness cues before combining the finished dish.</p><ul>{recipe.cookingGuides.map(guide=><li key={guide}>{guide}</li>)}</ul></section>}
                             {recipe.ingredients.length>0&&<section><b>Step-by-step instructions</b><ol>{recipe.instructions.map((step,index)=><li key={step}><span>{index+1}</span>{step}</li>)}</ol></section>}
                             <section><b>Flavor profile &amp; exact seasoning</b><p>{recipe.flavor}</p></section>
                             <footer><div><span>EST. CALORIES</span><b>{recipe.caloriesEstimate}</b></div><div><span>EST. PROTEIN</span><b>{recipe.proteinEstimate}g</b></div></footer>
