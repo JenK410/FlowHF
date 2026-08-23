@@ -1509,6 +1509,10 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
           <p className="target">◎ {ex.target}</p>
           {!resting && (
             <>
+              <div className="mobile-live-visual" aria-label={`Current exercise form for ${ex.name}`}>
+                <FormDiagram name={ex.name} />
+                <p><b>How to move</b>{ex.cue}</p>
+              </div>
               <div className="set-rep">
                 <div>
                   <small>SET</small>

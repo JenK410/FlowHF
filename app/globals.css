@@ -1166,6 +1166,7 @@ main {
   background: white;
   text-align: center;
 }
+.mobile-live-visual{display:none}
 .current h1 {
   font: 32px Georgia;
   margin: 13px 0 6px;
@@ -1556,9 +1557,7 @@ main {
     display: none;
   }
   .demo {
-    display: block;
-    padding: 28px 12%;
-    order: 2;
+    display: none;
   }
   .current {
     order: 1;
@@ -1567,9 +1566,15 @@ main {
     max-width: 340px;
   }
   .current {
-    padding: 50px 20%;
-    min-height: calc(100vh - 111px);
+    padding: 28px clamp(16px,5vw,34px) 36px;
+    min-height: calc(100svh - 111px);
   }
+  .mobile-live-visual{display:block;width:min(100%,430px);margin:14px auto 18px;padding:10px 10px 12px;border:1px solid #dcebe5;border-radius:16px;background:linear-gradient(145deg,#f2faf7,#fff)}
+  .mobile-live-visual .real-form-diagram{margin:0 auto 9px;max-width:390px}
+  .mobile-live-visual .real-form-diagram>div{border-radius:12px;box-shadow:0 8px 22px rgba(50,86,76,.1)}
+  .mobile-live-visual .real-form-diagram figcaption{margin-top:6px;font-size:9px}
+  .mobile-live-visual>p{display:grid;gap:3px;margin:0;padding:8px 9px;border-radius:10px;background:#fff;color:#586f67;font-size:10px;line-height:1.45;text-align:left}
+  .mobile-live-visual>p b{color:#367b67;font-size:9px;letter-spacing:.5px;text-transform:uppercase}
 }
 
 /* Exact-match cooking video experience */
