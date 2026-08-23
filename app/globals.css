@@ -1070,6 +1070,7 @@ main {
   color: #2b8c70;
   background: #e4f7f0;
 }
+.live header .auto-on{width:auto;border-radius:18px;padding:0 12px;color:#2b8c70;background:#e4f7f0}.live header .auto-on span{font-weight:850}
 .live header button span {
   display: inline;
   font-size: 8px;
@@ -1182,6 +1183,7 @@ main {
   border-radius: 15px;
   margin: 28px 0;
 }
+.rep-counter{display:grid;place-items:center;width:min(240px,100%);min-height:118px;margin:22px auto 14px;border:1px solid #bfe1d5;border-radius:22px;background:linear-gradient(145deg,#ecfaf5,#fff);color:#245f50;box-shadow:0 12px 28px rgba(55,126,103,.12);touch-action:manipulation}.rep-counter:active{transform:scale(.98)}.rep-counter:disabled{cursor:default;opacity:.68;box-shadow:none}.rep-counter small{font-size:8px;letter-spacing:1.4px;font-weight:850}.rep-counter b{font-size:38px;line-height:1}.rep-counter b i{font-size:18px;font-style:normal;color:#718a82}.rep-counter span{font-size:9px;color:#668078}.setup-pause{min-height:48px!important;padding:0 16px!important;border-radius:14px!important;font-weight:850!important}.setup-pause.ready{background:#dff6ed!important;color:#225e4e!important;border-color:#aad9c9!important}
 .set-rep > div {
   padding: 18px;
 }

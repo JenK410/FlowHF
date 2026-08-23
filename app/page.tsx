@@ -1384,7 +1384,10 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
     [setNo, setSetNo] = useState(1),
     [running, setRunning] = useState(false),
     [resting, setResting] = useState(false),
-    [voice, setVoice] = useState(true);
+    [voice, setVoice] = useState(true),
+    [autoProgress, setAutoProgress] = useState(true),
+    [repsCompleted, setRepsCompleted] = useState(0),
+    [paused, setPaused] = useState(true);
   const ex = workout.exercises[ei];
   const base = resting ? ex.rest : ex.seconds || 0;
   const [time, setTime] = useState(base);
@@ -1393,13 +1396,15 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
     [ei, resting, ex],
   );
   useEffect(() => {
-    if (!running || !time) return;
+    if (!running || paused || !time) return;
     const id = setInterval(() => setTime((t) => Math.max(0, t - 1)), 1000);
     return () => clearInterval(id);
-  }, [running, time]);
+  }, [running, paused, time]);
   useEffect(() => {
-    if (running && time === 0 && resting) advance();
-  }, [time]);
+    if (!running || time !== 0) return;
+    if (autoProgress) resting ? advance() : done();
+    else setRunning(false);
+  }, [time, running, resting, autoProgress]);
   const say = (x: string) => {
     if (voice && "speechSynthesis" in window) {
       speechSynthesis.cancel();
@@ -1422,8 +1427,11 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
   const advance = () => {
     setResting(false);
     setRunning(false);
+    setRepsCompleted(0);
     if (setNo < ex.sets) {
       setSetNo(setNo + 1);
+      setPaused(!autoProgress);
+      setRunning(autoProgress&&!!ex.seconds);
       say(
         `Set ${setNo + 1} of ${ex.sets}. ${ex.reps || ex.seconds} ${ex.reps ? "repetitions" : "seconds"}.`,
       );
@@ -1431,6 +1439,8 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
       setEi(ei + 1);
       setSetNo(1);
       const next = workout.exercises[ei + 1];
+      setPaused(!autoProgress);
+      setRunning(autoProgress&&!!next.seconds);
       say(
         `Next exercise: ${next.name}. ${next.cue}. ${next.reps ? `${next.reps} repetitions` : `${next.seconds} seconds`}.`,
       );
@@ -1442,6 +1452,15 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
       setRunning(true);
       say(`Rest for ${ex.rest} seconds.`);
     } else advance();
+  };
+  const countRep=()=>{
+    if(resting||paused||!ex.reps)return;
+    const next=Math.min(ex.reps,repsCompleted+1);
+    setRepsCompleted(next);
+    if(next===ex.reps){
+      say(`Target complete. ${ex.reps} repetitions.`);
+      if(autoProgress)setTimeout(done,350);
+    }else if(next%5===0||next===ex.reps-1)say(`${next}`);
   };
   return (
     <div className="live">
@@ -1456,6 +1475,9 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
           onClick={() => setVoice(!voice)}
         >
           ◖)) <span>{voice ? "ON" : "OFF"}</span>
+        </button>
+        <button className={autoProgress ? "auto-on" : ""} aria-pressed={autoProgress} onClick={()=>setAutoProgress(value=>!value)}>
+          AUTO <span>{autoProgress ? "ON" : "OFF"}</span>
         </button>
       </header>
       <div className="live-progress">
@@ -1525,6 +1547,7 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
                   <b>{ex.reps || format(time)}</b>
                 </div>
               </div>
+              {ex.reps&&<button className="rep-counter" disabled={paused} onClick={countRep} aria-label={`Count repetition. ${repsCompleted} of ${ex.reps} complete`}><small>{paused?"PAUSED — GET SET":"TAP TO COUNT"}</small><b>{repsCompleted}<i> / {ex.reps}</i></b><span>{repsCompleted>=ex.reps?(autoProgress?"Moving to rest…":"Target complete"):`${ex.reps-repsCompleted} remaining`}</span></button>}
               <div className="cue">
                 <span>✦</span>
                 <p>
@@ -1548,8 +1571,9 @@ function Live({ workout, finish }: { workout: Workout; finish: () => void }) {
             </div>
           )}
           <div className="live-actions">
+            <button className={`setup-pause ${paused?"ready":""}`} onClick={()=>{if(paused){setPaused(false);if(ex.seconds||resting)setRunning(true);say(`${resting?"Rest timer":ex.name} resumed.`)}else{setPaused(true);setRunning(false);say("Workout paused. Take your time to get set.")}}}>{paused?"▶ START / RESUME":"Ⅱ PAUSE / GET SET"}</button>
             {ex.seconds && !resting && (
-              <button className="circle" onClick={() => setRunning(!running)}>
+              <button className="circle" onClick={() => {setPaused(false);setRunning(!running)}}>
                 {running ? "Ⅱ" : "▶"}
               </button>
             )}
