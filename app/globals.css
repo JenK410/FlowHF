@@ -2984,7 +2984,8 @@ main {
   font-size: 11px;
   font-weight: 700;
 }
-.profile-editor input {
+.profile-editor input,
+.profile-editor select {
   display: block;
   width: 100%;
   margin-top: 7px;
@@ -2994,6 +2995,7 @@ main {
   color: var(--ink);
   background: white;
 }
+.profile-editor label + label { margin-top: 14px; }
 .profile-editor > div {
   display: flex;
   justify-content: flex-end;

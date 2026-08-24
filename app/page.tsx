@@ -76,6 +76,7 @@ type Saved = {
   environments: string[];
   activity: string;
   experience: string;
+  sex?: "Woman" | "Man" | "Prefer not to say";
   days: number;
   happiness: number;
   completed: number;
@@ -283,6 +284,7 @@ const demoInitial: Saved = {
   environments: ["Water / pool", "Low-impact"],
   activity: "Lightly active",
   experience: "Beginner",
+  sex: "Woman",
   days: 3,
   happiness: 7,
   completed: 8,
@@ -376,7 +378,14 @@ function exerciseFromName(name: string): Exercise {
 }
 
 function generateVisualPlan(draft: Saved): Workout[] {
-  if (draft.environments.includes("Water / pool")) return demoPlan;
+  const personalizeForSex=(plan:Workout[])=>{
+    if(!draft.sex||draft.sex==="Prefer not to say")return plan;
+    const context=draft.sex==="Woman"
+      ? "Flow also considers female anatomy, comfortable hip positioning, pelvic-floor-friendly breathing, and recovery without assuming those needs are identical for every woman."
+      : "Flow also considers male anatomy, comfortable hip and shoulder positioning, controlled mobility, and recovery without assuming those needs are identical for every man.";
+    return plan.map(workout=>({...workout,exercises:workout.exercises.map(exercise=>({...exercise,why:`${exercise.why} ${context}`,cue:`${exercise.cue} Exhale through the effort and never force your range.`}))}));
+  };
+  if (draft.environments.includes("Water / pool")) return personalizeForSex(demoPlan);
   const selected = draft.environments;
   const keys = selected.flatMap((x) => {
     if (/bed/i.test(x)) return ["bed"];
@@ -390,7 +399,7 @@ function generateVisualPlan(draft: Saved): Workout[] {
   });
   const names = [...new Set((keys.length ? keys : ["floor"]).flatMap((k) => visualExerciseNames[k]))];
   const count = Math.max(2, Math.min(draft.days || 3, 5));
-  return Array.from({ length: count }, (_, day) => {
+  return personalizeForSex(Array.from({ length: count }, (_, day) => {
     const rotated = [...names.slice(day * 2), ...names.slice(0, day * 2)].slice(0, Math.min(6, names.length));
     return {
       title: `${selected[0] || "Home"} Flow ${day + 1}`,
@@ -398,7 +407,7 @@ function generateVisualPlan(draft: Saved): Workout[] {
       duration: draft.activity === "Sedentary" ? 20 : draft.activity === "Very active" ? 40 : 30,
       exercises: rotated.map(exerciseFromName),
     };
-  });
+  }));
 }
 
 export default function FlowFitness() {
@@ -986,7 +995,7 @@ function Builder({
       dislikes: liked ? [...mealDraft.dislikes, food] : disliked ? mealDraft.dislikes.filter((x) => x !== food) : mealDraft.dislikes,
     });
   };
-  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step===6 ? !!mealDraft.dietPattern : step===16 ? (mealDraft.appliances?.length||0)>0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach : true;
+  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.sex && !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step===6 ? !!mealDraft.dietPattern : step===16 ? (mealDraft.appliances?.length||0)>0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach : true;
   const next = () =>
     step < 20
       ? setStep(step + 1)
@@ -1084,6 +1093,13 @@ function Builder({
         )}
         {step === 3 && (
           <>
+            <Choice
+              title="Which should Flow consider for your training?"
+              options={["Woman", "Man", "Prefer not to say"]}
+              value={draft.sex||""}
+              set={(sex) => setDraft({ ...draft, sex: sex as Saved["sex"] })}
+            />
+            <p className="helper">This helps Flow tailor anatomy-aware technique and recovery guidance. Your actual goals, ability, health needs, and preferences still lead the plan.</p>
             <Choice
               title="Current activity"
               options={[
@@ -1314,7 +1330,7 @@ function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
       <Header
         eyebrow="YOUR PERSONAL FLOW"
         title="A plan made for your body"
-        sub={`${data.days} days per week · ${data.environments.join(" + ")} · ${data.experience}`}
+        sub={`${data.days} days per week · ${data.environments.join(" + ")} · ${data.experience}${data.sex?` · ${data.sex}`:""}`}
       />
       <div className="plan-summary">
         <div>
@@ -3185,11 +3201,12 @@ function Profile({
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(data.name || "");
+  const [sex, setSex] = useState<Saved["sex"]>(data.sex);
   const [accountOpen, setAccountOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetText, setResetText] = useState("");
   const save = () => {
-    setData({ ...data, name: name.trim() });
+    setData({ ...data, name: name.trim(), sex });
     setEditing(false);
   };
   return (
@@ -3245,6 +3262,15 @@ function Profile({
               placeholder="Your name"
             />
           </label>
+          <label>
+            Which should Flow consider for your training?
+            <select value={sex||""} onChange={e=>setSex(e.target.value as Saved["sex"])}>
+              <option value="" disabled>Choose one</option>
+              <option>Woman</option>
+              <option>Man</option>
+              <option>Prefer not to say</option>
+            </select>
+          </label>
           <div>
             <button className="secondary" onClick={() => setEditing(false)}>
               Cancel
@@ -3268,6 +3294,10 @@ function Profile({
         <div>
           <span>Activity level</span>
           <b>{data.activity}</b>
+        </div>
+        <div>
+          <span>Training profile</span>
+          <b>{data.sex||"Not chosen"}</b>
         </div>
         <div>
           <span>Weekly goal</span>
