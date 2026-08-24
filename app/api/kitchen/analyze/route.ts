@@ -23,7 +23,8 @@ export async function POST(request:Request){
     const start=output.indexOf("{");const end=output.lastIndexOf("}");
     if(start<0||end<=start)return Response.json({error:"The vision service could not produce an inventory from that photo. Try a clearer, well-lit photo with the full shelf in frame."},{status:502});
     const text=output.slice(start,end+1);
-    const result=JSON.parse(text) as {photos?:unknown[];combinedItems?:Detection[];reviewNotes?:string[]};
-    return Response.json({photos:result.photos||[],combinedItems:(result.combinedItems||[]).slice(0,150),reviewNotes:result.reviewNotes||[]});
+    const result=JSON.parse(text) as {photos?:Array<{items?:Detection[]}>;combinedItems?:Detection[];reviewNotes?:string[]};
+    const combined=result.combinedItems?.length?result.combinedItems:result.photos?.flatMap(photo=>photo.items||[])||[];
+    return Response.json({photos:result.photos||[],combinedItems:combined.slice(0,150),reviewNotes:result.reviewNotes||[]});
   }catch(error){return Response.json({error:error instanceof Error?error.message:"Kitchen photo analysis failed."},{status:500})}
 }
