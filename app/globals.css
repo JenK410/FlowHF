@@ -10,6 +10,14 @@
   --shadow: 0 14px 40px rgba(28, 69, 60, 0.08);
 }
 
+.wearables-card{max-width:var(--reading-max);width:100%;box-sizing:border-box;margin:18px auto;padding:22px;border:1px solid #d7e8e2;border-radius:17px;background:linear-gradient(135deg,#f0faf6,#fff);box-shadow:0 10px 30px rgba(42,91,75,.06)}
+.wearables-head{display:flex;align-items:center;justify-content:space-between;gap:18px}.wearables-head>div{min-width:0}.wearables-head span{font-size:8px;letter-spacing:1.4px;color:#4c967e;font-weight:900}.wearables-head h3{margin:6px 0;font:650 25px "Cormorant Garamond",Georgia,serif;color:#285b4a}.wearables-head p{margin:0;max-width:650px;color:#667c74;font-size:10px;line-height:1.55}.wearables-head button{flex:0 0 auto}
+.wearable-providers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:17px}.wearable-providers button{min-width:0;padding:13px 9px;border:1px solid #d5e4df;border-radius:11px;background:#fff;color:#345f51;text-align:left}.wearable-providers b,.wearable-providers small{display:block}.wearable-providers b{font-size:9px}.wearable-providers small{margin-top:5px;color:#81908b;font-size:7px;line-height:1.35}
+.connected-wearables{display:grid;gap:8px;margin-top:14px}.connected-wearables article{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 13px;border-radius:11px;background:#fff}.connected-wearables article>span{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#def4eb;color:#2c765e}.connected-wearables b,.connected-wearables small{display:block}.connected-wearables b{font-size:10px;color:#345d50}.connected-wearables small{margin-top:3px;color:#81908b;font-size:8px}.connected-wearables button{border:0;background:transparent;color:#96706c;font-size:8px}.wearable-privacy{margin:13px 0 0;color:#758781;font-size:8px}
+@media(max-width:900px){.wearable-providers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.wearables-card{padding:16px}.wearables-head{align-items:stretch;flex-direction:column}.wearables-head button{width:100%}.wearable-providers{grid-template-columns:1fr 1fr}.connected-wearables article{grid-template-columns:auto minmax(0,1fr)}.connected-wearables article>button{grid-column:2;justify-self:start}}
+@media(max-width:380px){.wearable-providers{grid-template-columns:1fr}}
+
 .activity-types{max-width:680px;margin:0 auto 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .activity-types button{min-width:0;border:1px solid #cee2da;border-radius:12px;padding:11px 8px;background:#fff;color:#557269;font-weight:850}
 .activity-types button.selected{border-color:#65b899;background:#dcf3ea;color:#246d55;box-shadow:0 5px 16px rgba(53,118,94,.1)}

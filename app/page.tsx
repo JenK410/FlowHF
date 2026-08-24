@@ -32,6 +32,7 @@ type KitchenDetection={name:string;brand?:string;quantity?:string;location?:stri
 type OutdoorActivity="Run"|"Jog"|"Walk"|"Bike ride";
 type RoutePoint={lat:number;lng:number;time:number};
 type RunRecord={id:string;date:string;durationSeconds:number;distanceMeters:number;averageSpeedMps:number;activity?:OutdoorActivity;route?:RoutePoint[]};
+type WearableConnection={id:string;name:string;provider:string;connectedAt:string;status:"paired"|"setup-needed"};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -90,6 +91,7 @@ type Saved = {
   mealPrefs?: MealPrefs;
   offPlanMeals?: OffPlanMeal[];
   runs?: RunRecord[];
+  wearables?: WearableConnection[];
   goalStyle?: "happiness" | "date";
   voiceAnnouncements?: boolean;
   autoRestProgression?: boolean;
@@ -3237,6 +3239,21 @@ function Meals({
   );
 }
 
+function Wearables({data,setData}:{data:Saved;setData:(data:Saved)=>void}){
+  const [message,setMessage]=useState("Connect a compatible watch or fitness tracker to keep your movement data together.");
+  const [pairing,setPairing]=useState(false);
+  const connections=data.wearables||[];
+  const pairBluetooth=async()=>{
+    const bluetooth=(navigator as Navigator&{bluetooth?:{requestDevice:(options:{acceptAllDevices:boolean;optionalServices:string[]})=>Promise<{id:string;name?:string|null;gatt?:{connect:()=>Promise<unknown>}}>} }).bluetooth;
+    if(!bluetooth){setMessage("Bluetooth pairing is not available in this browser. On Android, open FlowHF in Chrome. Apple Watch health data requires the FlowHF iPhone app integration.");return}
+    setPairing(true);
+    try{const device=await bluetooth.requestDevice({acceptAllDevices:true,optionalServices:["heart_rate","battery_service","device_information"]});if(device.gatt)await device.gatt.connect();const connected:WearableConnection={id:device.id,name:device.name||"Bluetooth wearable",provider:"Bluetooth",connectedAt:new Date().toISOString(),status:"paired"};setData({...data,wearables:[...connections.filter(item=>item.id!==connected.id),connected]});setMessage(`${connected.name} is paired with this FlowHF profile.`)}catch(error){if((error as Error).name!=="NotFoundError")setMessage("FlowHF could not pair that device. Make sure Bluetooth is on and the watch is discoverable.")}finally{setPairing(false)}
+  };
+  const addProvider=(provider:string)=>{const id=`provider-${provider.toLowerCase().replace(/\W/g,"-")}`;if(connections.some(item=>item.id===id)){setMessage(`${provider} setup is already saved.`);return}setData({...data,wearables:[...connections,{id,name:provider,provider,connectedAt:new Date().toISOString(),status:"setup-needed"}]});setMessage(`${provider} is selected. Official health-data authorization will become available when its provider credentials are configured.`)};
+  const remove=(id:string)=>setData({...data,wearables:connections.filter(item=>item.id!==id)});
+  return <section className="wearables-card"><div className="wearables-head"><div><span>SMART WATCHES &amp; TRACKERS</span><h3>Connect your wearable</h3><p>{message}</p></div><button className="primary" disabled={pairing} onClick={pairBluetooth}>{pairing?"Pairing…":"＋ Pair Bluetooth device"}</button></div><div className="wearable-providers">{["Apple Watch / Health","Fitbit","Garmin","Samsung Health","Google Health Connect"].map(provider=><button key={provider} onClick={()=>addProvider(provider)}><b>{provider}</b><small>{provider.startsWith("Apple")?"Requires iPhone app authorization":"Official authorization required"}</small></button>)}</div>{connections.length>0&&<div className="connected-wearables">{connections.map(item=><article key={item.id}><span>{item.status==="paired"?"✓":"○"}</span><div><b>{item.name}</b><small>{item.status==="paired"?"Paired on this device":"Selected · setup required"}</small></div><button onClick={()=>remove(item.id)} aria-label={`Remove ${item.name}`}>Remove</button></article>)}</div>}<p className="wearable-privacy">Wearable data belongs only to this guest session or signed-in account. FlowHF never shares it with another profile.</p></section>
+}
+
 function Profile({
   data,
   setData,
@@ -3334,6 +3351,7 @@ function Profile({
           </div>
         </section>
       )}
+      <Wearables data={data} setData={setData}/>
       <section className="settings">
         <h3>Workout preferences</h3>
         <div>
