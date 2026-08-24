@@ -13,20 +13,20 @@
   "categories": ["fitness", "health", "lifestyle", "food"],
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/flowhf-app-icon-v2.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/favicon.svg",
+      "src": "/flowhf-app-icon-v2.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
     }
   ],
   "shortcuts": [
-    {"name": "Start workout", "short_name": "Start", "url": "/?shortcut=workout", "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]},
-    {"name": "My plan", "short_name": "Plan", "url": "/?shortcut=plan", "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+    {"name": "Start workout", "short_name": "Start", "url": "/?shortcut=workout", "icons": [{"src": "/flowhf-app-icon-v2.svg", "sizes": "any", "type": "image/svg+xml"}]},
+    {"name": "My plan", "short_name": "Plan", "url": "/?shortcut=plan", "icons": [{"src": "/flowhf-app-icon-v2.svg", "sizes": "any", "type": "image/svg+xml"}]}
   ]
 }
