@@ -64,11 +64,15 @@ export async function GET(request:Request){
     const requestUrl=new URL(request.url);
     const page=Math.max(0,Number(requestUrl.searchParams.get("page"))||0);
     const query=requestUrl.searchParams.get("q")?.trim()||"";
+    const appliancePattern=/\b(instant\s*pot|instapot|pressure\s*cooker|ninja\s*creami|creami|ninja\s*foodi|air\s*fryer|slow\s*cooker|crock\s*pot|rice\s*cooker|oven|stovetop|grill|smoker|sous\s*vide)\b/gi;
+    const dishQuery=query.replace(appliancePattern," ").replace(/\s+/g," ").trim();
     const ingredientText=requestUrl.searchParams.get("ingredients")?.trim()||"";
     const ingredients=ingredientText.split(",").map(item=>item.trim()).filter(Boolean).slice(0,8);
     let fullMeals:RawMeal[]=[];
     if(query){
-      fullMeals=(await json(`${base}/search.php?s=${encodeURIComponent(query)}`)).meals||[];
+      const catalogQueries=[...new Set([query,dishQuery].filter(Boolean))];
+      const catalogResults=await Promise.all(catalogQueries.map(value=>json(`${base}/search.php?s=${encodeURIComponent(value)}`).catch(()=>({meals:null}))));
+      fullMeals=catalogResults.flatMap(result=>result.meals||[]).filter((meal,index,list)=>list.findIndex(item=>item.idMeal===meal.idMeal)===index);
     }else if(ingredients.length){
       const filtered=await Promise.all(ingredients.map(item=>json(`${base}/filter.php?i=${encodeURIComponent(item.replace(/\s+/g,"_"))}`).catch(()=>({meals:null}))));
       const allIds=[...new Set(filtered.flatMap(result=>(result.meals||[]).map(meal=>meal.idMeal).filter((id):id is string=>!!id)))];
@@ -83,7 +87,8 @@ export async function GET(request:Request){
     }
     const catalogRecipes=fullMeals.map(normalize).filter(recipe=>recipe.videoId&&recipe.ingredients.length&&recipe.instructions.length);
     const creatorQuery=requestUrl.searchParams.get("creator")==="1"?(query||ingredients.slice(0,3).join(" ")):"";
-    const creatorMatches=await creatorRecipes(creatorQuery);
+    const creatorQueries=[...new Set([creatorQuery,dishQuery&&dishQuery!==query?`${dishQuery} ${query.match(appliancePattern)?.join(" ")||""}`.trim():""].filter(Boolean))].slice(0,2);
+    const creatorMatches=(await Promise.all(creatorQueries.map(value=>creatorRecipes(value)))).flat().filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index);
     const recipes=[...creatorMatches,...catalogRecipes].filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index);
     return Response.json({recipes,provider:creatorMatches.length?"TheMealDB + verified public creator videos":"TheMealDB",productionKeyConfigured:!!process.env.THEMEALDB_API_KEY,creatorDiscoveryConfigured:!!process.env.YOUTUBE_API_KEY});
   }catch(error){
