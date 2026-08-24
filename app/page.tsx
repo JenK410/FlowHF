@@ -29,7 +29,9 @@ type HouseholdMember = { name:string; ageGroup:"Adult"|"Child"; likes:string; di
 type OffPlanMeal = { id:string; date:string; name:string; ingredients:string; servings:number; calories:number; protein:number; carbs:number; fat:number; source:"flow-estimate"|"label"; notes?:string };
 type LiveVideoRecipe={id:string;title:string;category:string;cuisine:string;image:string;videoId:string;videoUrl:string;sourceUrl:string;ingredients:string[];ingredientNames:string[];instructions:string[];tags:string[];creator?:string;viewCount?:number;servings?:number;calories?:number;protein?:number;carbs?:number;fat?:number};
 type KitchenDetection={name:string;brand?:string;quantity?:string;location?:string;confidence:"high"|"medium"|"low";partial:boolean;evidence?:string};
-type RunRecord={id:string;date:string;durationSeconds:number;distanceMeters:number;averageSpeedMps:number};
+type OutdoorActivity="Run"|"Jog"|"Walk"|"Bike ride";
+type RoutePoint={lat:number;lng:number;time:number};
+type RunRecord={id:string;date:string;durationSeconds:number;distanceMeters:number;averageSpeedMps:number;activity?:OutdoorActivity;route?:RoutePoint[]};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -1417,31 +1419,41 @@ function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
 
 const metersBetween=(a:{lat:number;lng:number},b:{lat:number;lng:number})=>{const rad=(value:number)=>value*Math.PI/180;const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const value=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 6371000*2*Math.atan2(Math.sqrt(value),Math.sqrt(1-value))};
 
+function RouteMap({points}:{points:RoutePoint[]}){
+  if(!points.length)return <section className="route-map empty"><span>MAP + ROUTE</span><b>Your path will appear here</b><p>Start outdoors with precise location enabled.</p></section>;
+  const lats=points.map(point=>point.lat),lngs=points.map(point=>point.lng),pad=.0025,minLat=Math.min(...lats)-pad,maxLat=Math.max(...lats)+pad,minLng=Math.min(...lngs)-pad,maxLng=Math.max(...lngs)+pad;
+  const plotted=points.map(point=>`${((point.lng-minLng)/(maxLng-minLng))*100},${100-((point.lat-minLat)/(maxLat-minLat))*100}`).join(" ");
+  const last=points[points.length-1],src=`https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${last.lat}%2C${last.lng}`;
+  return <section className="route-map"><iframe title="Live OpenStreetMap route" src={src}/><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="GPS route line"><polyline points={plotted}/><circle cx={((last.lng-minLng)/(maxLng-minLng))*100} cy={100-((last.lat-minLat)/(maxLat-minLat))*100} r="2.1"/></svg><span>LIVE MAP · {points.length} GPS POINT{points.length===1?"":"S"}</span></section>
+}
+
 function RunTracker({finishRun,close}:{finishRun:(run:RunRecord)=>void;close:()=>void}){
-  const [active,setActive]=useState(false),[paused,setPaused]=useState(false),[seconds,setSeconds]=useState(0),[distance,setDistance]=useState(0),[currentSpeed,setCurrentSpeed]=useState(0),[accuracy,setAccuracy]=useState<number|null>(null),[message,setMessage]=useState("GPS begins only when you tap Start run."),[unit,setUnit]=useState<"mi"|"km">("mi");
-  const watchRef=useRef<number|null>(null),lastRef=useRef<{lat:number;lng:number;time:number}|null>(null);
+  const [active,setActive]=useState(false),[paused,setPaused]=useState(false),[seconds,setSeconds]=useState(0),[distance,setDistance]=useState(0),[currentSpeed,setCurrentSpeed]=useState(0),[accuracy,setAccuracy]=useState<number|null>(null),[message,setMessage]=useState("GPS begins only when you tap Start."),[unit,setUnit]=useState<"mi"|"km">("mi"),[activity,setActivity]=useState<OutdoorActivity>("Run"),[route,setRoute]=useState<RoutePoint[]>([]);
+  const watchRef=useRef<number|null>(null),lastRef=useRef<RoutePoint|null>(null);
   const stopWatch=()=>{if(watchRef.current!==null&&"geolocation" in navigator){navigator.geolocation.clearWatch(watchRef.current);watchRef.current=null}};
   const beginWatch=()=>{
     if(!("geolocation" in navigator)){setMessage("GPS tracking is not supported by this browser.");return false}
     setMessage("Finding an accurate GPS signal…");
-    watchRef.current=navigator.geolocation.watchPosition(position=>{const point={lat:position.coords.latitude,lng:position.coords.longitude,time:position.timestamp};setAccuracy(position.coords.accuracy);setCurrentSpeed(Math.max(0,position.coords.speed||0));const previous=lastRef.current;if(previous&&position.coords.accuracy<=60){const segment=metersBetween(previous,point);const elapsed=Math.max(1,(point.time-previous.time)/1000);if(segment<=200&&segment/elapsed<=12)setDistance(value=>value+segment)}lastRef.current=point;setMessage(position.coords.accuracy<=25?"GPS signal is strong.":"GPS connected—move into open sky for better accuracy.")},error=>setMessage(error.code===1?"Location access is off. Allow precise location for FlowHF, then tap Start run again.":"GPS signal is unavailable. Move outdoors and try again."),{enableHighAccuracy:true,maximumAge:1000,timeout:15000});return true;
+    watchRef.current=navigator.geolocation.watchPosition(position=>{const point={lat:position.coords.latitude,lng:position.coords.longitude,time:position.timestamp};setAccuracy(position.coords.accuracy);setCurrentSpeed(Math.max(0,position.coords.speed||0));const previous=lastRef.current;const maxSpeed=activity==="Bike ride"?35:12;if(position.coords.accuracy<=60){setRoute(points=>{const prior=points[points.length-1];return !prior||metersBetween(prior,point)>=3?[...points,point]:points});if(previous){const segment=metersBetween(previous,point);const elapsed=Math.max(1,(point.time-previous.time)/1000);if(segment<=300&&segment/elapsed<=maxSpeed)setDistance(value=>value+segment)}}lastRef.current=point;setMessage(position.coords.accuracy<=25?"GPS signal is strong.":"GPS connected—move into open sky for better accuracy.")},error=>setMessage(error.code===1?"Location access is off. Allow precise location for FlowHF, then tap Start again.":"GPS signal is unavailable. Move outdoors and try again."),{enableHighAccuracy:true,maximumAge:1000,timeout:15000});return true;
   };
   useEffect(()=>{if(!active||paused)return;const timer=setInterval(()=>setSeconds(value=>value+1),1000);return()=>clearInterval(timer)},[active,paused]);
   useEffect(()=>()=>stopWatch(),[]);
-  const start=()=>{lastRef.current=null;if(beginWatch()){setActive(true);setPaused(false)}};
+  const start=()=>{lastRef.current=null;setRoute([]);if(beginWatch()){setActive(true);setPaused(false)}};
   const togglePause=()=>{if(paused){lastRef.current=null;beginWatch();setPaused(false)}else{stopWatch();setCurrentSpeed(0);setPaused(true)}};
-  const finish=()=>{stopWatch();const run:RunRecord={id:newPrivateId("run"),date:new Date().toISOString(),durationSeconds:seconds,distanceMeters:distance,averageSpeedMps:seconds?distance/seconds:0};finishRun(run)};
+  const finish=()=>{stopWatch();const run:RunRecord={id:newPrivateId("run"),date:new Date().toISOString(),durationSeconds:seconds,distanceMeters:distance,averageSpeedMps:seconds?distance/seconds:0,activity,route};finishRun(run)};
   const distanceValue=unit==="mi"?distance/1609.344:distance/1000;
   const speedMultiplier=unit==="mi"?2.236936:3.6;
   const averageSpeed=seconds?distance/seconds:0;
   const paceSeconds=distanceValue>0?seconds/distanceValue:0;
   const pace=paceSeconds?`${Math.floor(paceSeconds/60)}:${String(Math.round(paceSeconds%60)).padStart(2,"0")}`:"--:--";
   return <div className="run-tracker page">
-    <header className="run-header"><button onClick={close} aria-label="Close run tracker">×</button><div><span>FREE GPS RUNNING</span><h1>Run with your flow.</h1><p>No paid map service. Your phone measures the route as you move.</p></div><div className="unit-toggle"><button className={unit==="mi"?"selected":""} onClick={()=>setUnit("mi")}>MI</button><button className={unit==="km"?"selected":""} onClick={()=>setUnit("km")}>KM</button></div></header>
-    <section className={`run-orb ${active&&!paused?"tracking":""}`}><span>{paused?"RUN PAUSED":active?"TRACKING RUN":"READY WHEN YOU ARE"}</span><b>{format(seconds)}</b><small>ELAPSED TIME</small><i/></section>
+    <header className="run-header"><button onClick={close} aria-label="Close outdoor tracker">×</button><div><span>FREE GPS OUTDOOR TRACKER</span><h1>Move with your flow.</h1><p>Track your activity, speed, distance, and path on the live map.</p></div><div className="unit-toggle"><button className={unit==="mi"?"selected":""} onClick={()=>setUnit("mi")}>MI</button><button className={unit==="km"?"selected":""} onClick={()=>setUnit("km")}>KM</button></div></header>
+    <div className="activity-types" role="group" aria-label="Outdoor activity type">{(["Run","Jog","Walk","Bike ride"] as OutdoorActivity[]).map(option=><button key={option} className={activity===option?"selected":""} disabled={active} onClick={()=>setActivity(option)}>{option==="Bike ride"?"🚲":option==="Walk"?"🚶":option==="Jog"?"🏃":"↟"} {option}</button>)}</div>
+    <RouteMap points={route}/>
+    <section className={`run-orb ${active&&!paused?"tracking":""}`}><span>{paused?`${activity.toUpperCase()} PAUSED`:active?`TRACKING ${activity.toUpperCase()}`:"READY WHEN YOU ARE"}</span><b>{format(seconds)}</b><small>ELAPSED TIME</small><i/></section>
     <section className="run-metrics"><article><span>DISTANCE</span><b>{distanceValue.toFixed(2)}</b><small>{unit}</small></article><article><span>CURRENT SPEED</span><b>{(currentSpeed*speedMultiplier).toFixed(1)}</b><small>{unit==="mi"?"mph":"km/h"}</small></article><article><span>AVERAGE SPEED</span><b>{(averageSpeed*speedMultiplier).toFixed(1)}</b><small>{unit==="mi"?"mph":"km/h"}</small></article><article><span>AVERAGE PACE</span><b>{pace}</b><small>min/{unit}</small></article></section>
     <div className="gps-status"><i className={accuracy!==null&&accuracy<=25?"strong":""}/><p><b>{message}</b>{accuracy!==null&&<small>Estimated accuracy: ±{Math.round(accuracy)} m</small>}</p></div>
-    <section className="run-controls">{!active?<button className="primary" onClick={start}>▶ Start run</button>:<><button className="secondary" onClick={togglePause}>{paused?"▶ Resume":"Ⅱ Pause"}</button><button className="finish-run" onClick={finish} disabled={seconds<1}>✓ Finish & save</button></>}<p>For the best distance reading, enable precise location and keep FlowHF open. GPS can vary near buildings, trees, or indoors.</p></section>
+    <section className="run-controls">{!active?<button className="primary" onClick={start}>▶ Start {activity.toLowerCase()}</button>:<><button className="secondary" onClick={togglePause}>{paused?"▶ Resume":"Ⅱ Pause"}</button><button className="finish-run" onClick={finish} disabled={seconds<1}>✓ Finish & save</button></>}<p>For the best route and distance reading, enable precise location and keep FlowHF open. GPS can vary near buildings, trees, or indoors.</p></section>
     {(active||seconds>0)&&<section className="run-splits"><span>LIVE SUMMARY</span><div><b>{distanceValue.toFixed(2)} {unit}</b><small>in {format(seconds)}</small></div><div><b>{pace} min/{unit}</b><small>average pace</small></div></section>}
   </div>;
 }
@@ -1826,7 +1838,7 @@ function Progress({
           </button>
         </section>
       </div>
-      {(data.runs||[]).length>0&&<section className="panel run-history"><div><span>RUN HISTORY</span><h3>Your outdoor flow</h3><p>GPS-tracked runs saved to this profile.</p></div><div>{[...(data.runs||[])].reverse().slice(0,6).map(run=>{const miles=run.distanceMeters/1609.344;return <article key={run.id}><div><b>{new Date(run.date).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b><small>{format(run.durationSeconds)}</small></div><strong>{miles.toFixed(2)} mi</strong><span>{(run.averageSpeedMps*2.236936).toFixed(1)} mph avg</span></article>})}</div></section>}
+      {(data.runs||[]).length>0&&<section className="panel run-history"><div><span>OUTDOOR ACTIVITY HISTORY</span><h3>Your outdoor flow</h3><p>GPS-tracked runs, jogs, walks, and bike rides saved to this profile.</p></div><div>{[...(data.runs||[])].reverse().slice(0,6).map(run=>{const miles=run.distanceMeters/1609.344;return <article key={run.id}><div><b>{run.activity||"Run"} · {new Date(run.date).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b><small>{format(run.durationSeconds)}</small></div><strong>{miles.toFixed(2)} mi</strong><span>{(run.averageSpeedMps*2.236936).toFixed(1)} mph avg · {run.route?.length||0} map points</span></article>})}</div></section>}
       <section className="panel balance-detail">
         <div>
           <h3>Left / right balance</h3>
