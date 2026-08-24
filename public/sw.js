@@ -1,5 +1,5 @@
-const CACHE = "flowhf-shell-v2";
-const SHELL = ["/", "/manifest.webmanifest", "/flowhf-app-icon-v2.svg"];
+const CACHE = "flowhf-shell-v3";
+const SHELL = ["/", "/manifest.webmanifest", "/flowhf-app-icon-v3.svg", "/flowhf-app-icon-192-v3.png", "/flowhf-app-icon-512-v3.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
