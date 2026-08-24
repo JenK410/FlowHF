@@ -627,7 +627,7 @@ export default function FlowFitness() {
             <Profile data={data} setData={setData} clearData={clearData} authUser={authUser} onAuthenticated={authenticated} onSignOut={async()=>{if(supabase)await supabase.auth.signOut();setAuthUser(null);setData(cleanInitial);setStarted(false);history.pushState({flowScreen:"welcome"},"");setScreen("home")}} />
         )}
       </main>
-      <nav className="mobile-nav">
+      {screen !== "workout" && <nav className="mobile-nav">
         {nav
           .filter((n) =>
             ["home", "builder", "workout", "progress", "profile"].includes(
@@ -644,7 +644,7 @@ export default function FlowFitness() {
               {n.mobile || n.label}
             </button>
           ))}
-      </nav>
+      </nav>}
       {!isStandalone&&<button className="mobile-install" onClick={installApp} aria-label="Install FlowHF app">＋</button>}
       {showInstallHelp&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowInstallHelp(false)}}><section className="account-modal install-help" role="dialog" aria-modal="true" aria-labelledby="install-title"><button className="account-modal-close" aria-label="Close install instructions" onClick={()=>setShowInstallHelp(false)}>×</button><span className="eyebrow">TAKE YOUR FLOW WITH YOU</span><h2 id="install-title">Install the FlowHF web app</h2><p className="install-unlocked">Your plan is unlocked. Add FlowHF to your phone now for a full-screen workout and meal-planning experience.</p>{installPrompt&&<button className="primary install-now-button" onClick={installApp}>＋ Install FlowHF now</button>}<div className="install-platform"><b>On iPhone or iPad</b><p>Open FlowHF in Safari, tap the Share button <span>□↑</span>, choose <b>Add to Home Screen</b>, then tap Add.</p></div><div className="install-platform"><b>On Android</b><p>{installPrompt?"Tap Install FlowHF now above and confirm.":"Open the browser menu ⋮, choose Install app or Add to Home screen, then confirm."}</p></div><p className="install-note">Already installed? Close this message and continue to your plan. FlowHF automatically fits your phone or tablet.</p><button className="secondary install-later-button" onClick={()=>setShowInstallHelp(false)}>Not now—view my plan</button></section></div>}
     </div>
