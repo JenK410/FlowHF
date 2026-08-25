@@ -59,6 +59,17 @@ async function json(url:string){
   return response.json() as Promise<{meals:RawMeal[]|null}>;
 }
 
+const searchStopWords=new Set(["recipe","recipes","easy","healthy","high","protein","low","calorie","calories","meal","meals","with","and","the","for","using","make"]);
+const cleanSearch=(value:string)=>value.toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
+const scoreMeal=(meal:RawMeal,query:string,tokens:string[])=>{
+  const title=cleanSearch(meal.strMeal||""),ingredients=cleanSearch(Array.from({length:20},(_,index)=>meal[`strIngredient${index+1}`]||"").join(" ")),details=cleanSearch(`${meal.strArea||""} ${meal.strCategory||""} ${meal.strTags||""} ${meal.strInstructions||""}`);
+  let score=0;
+  if(title===query)score+=500;
+  if(title.includes(query))score+=240;
+  for(const token of tokens){if(title.includes(token))score+=70;if(ingredients.includes(token))score+=35;if(details.includes(token))score+=10}
+  return score;
+};
+
 export async function GET(request:Request){
   try{
     const requestUrl=new URL(request.url);
@@ -73,6 +84,15 @@ export async function GET(request:Request){
       const catalogQueries=[...new Set([query,dishQuery].filter(Boolean))];
       const catalogResults=await Promise.all(catalogQueries.map(value=>json(`${base}/search.php?s=${encodeURIComponent(value)}`).catch(()=>({meals:null}))));
       fullMeals=catalogResults.flatMap(result=>result.meals||[]).filter((meal,index,list)=>list.findIndex(item=>item.idMeal===meal.idMeal)===index);
+      const normalizedDish=cleanSearch(dishQuery||query);
+      const tokens=[...new Set(normalizedDish.split(" ").filter(token=>token.length>1&&!searchStopWords.has(token)))].slice(0,6);
+      const tokenSearches=await Promise.all(tokens.map(token=>json(`${base}/search.php?s=${encodeURIComponent(token)}`).catch(()=>({meals:null}))));
+      const ingredientSearches=await Promise.all(tokens.map(token=>json(`${base}/filter.php?i=${encodeURIComponent(token.replace(/\s+/g,"_"))}`).catch(()=>({meals:null}))));
+      const ingredientIds=[...new Set(ingredientSearches.flatMap(result=>(result.meals||[]).map(meal=>meal.idMeal).filter((id):id is string=>!!id)))].slice(0,36);
+      const ingredientDetails=await Promise.all(ingredientIds.map(id=>json(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(()=>({meals:null}))));
+      fullMeals=[...fullMeals,...tokenSearches.flatMap(result=>result.meals||[]),...ingredientDetails.flatMap(result=>result.meals||[])]
+        .filter((meal,index,list)=>list.findIndex(item=>item.idMeal===meal.idMeal)===index)
+        .map(meal=>({meal,score:scoreMeal(meal,normalizedDish,tokens)})).filter(item=>item.score>0).sort((a,b)=>b.score-a.score).map(item=>item.meal);
     }else if(ingredients.length){
       const filtered=await Promise.all(ingredients.map(item=>json(`${base}/filter.php?i=${encodeURIComponent(item.replace(/\s+/g,"_"))}`).catch(()=>({meals:null}))));
       const allIds=[...new Set(filtered.flatMap(result=>(result.meals||[]).map(meal=>meal.idMeal).filter((id):id is string=>!!id)))];

@@ -33,6 +33,7 @@ type OutdoorActivity="Run"|"Jog"|"Walk"|"Bike ride";
 type RoutePoint={lat:number;lng:number;time:number};
 type RunRecord={id:string;date:string;durationSeconds:number;distanceMeters:number;averageSpeedMps:number;activity?:OutdoorActivity;route?:RoutePoint[]};
 type WearableConnection={id:string;name:string;provider:string;connectedAt:string;status:"paired"|"setup-needed"};
+type BillingReceipt={paid:boolean;status:string;customerEmail?:string|null;amountTotal:number;currency:string;invoiceNumber?:string|null;hostedInvoiceUrl?:string|null;invoicePdf?:string|null};
 type MealPrefs = {
   dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
   likes: string[];
@@ -92,6 +93,7 @@ type Saved = {
   offPlanMeals?: OffPlanMeal[];
   runs?: RunRecord[];
   wearables?: WearableConnection[];
+  lastReceipt?: BillingReceipt;
   goalStyle?: "happiness" | "date";
   voiceAnnouncements?: boolean;
   autoRestProgression?: boolean;
@@ -479,6 +481,12 @@ export default function FlowFitness() {
       setLoaded(true);
     })();
   }, []);
+  useEffect(()=>{
+    if(!loaded)return;
+    const params=new URLSearchParams(location.search),checkoutId=params.get("session_id");
+    if(params.get("checkout")!=="success"||!checkoutId)return;
+    void (async()=>{try{const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;const response=await fetch(`/api/billing/receipt?session_id=${encodeURIComponent(checkoutId)}`,{cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const receipt=await response.json() as BillingReceipt&{error?:string};if(response.ok&&receipt.paid){setData(current=>({...current,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString(),lastReceipt:receipt}));setStarted(true);setScreen("home");history.replaceState({flowScreen:"home"},"",location.pathname)}}catch{}})();
+  },[loaded]);
   useEffect(() => {
     const back = (e: PopStateEvent) => {
       const route = e.state?.flowScreen as Screen | "welcome" | undefined;
@@ -804,6 +812,7 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
           </i>
         </div>
       </section>
+      {data.lastReceipt?.paid&&<section className="purchase-confirmation"><span>✓</span><div><b>Payment confirmed · FlowHF is unlocked</b><p>{data.lastReceipt.invoiceNumber?`Invoice ${data.lastReceipt.invoiceNumber} · `:""}{(data.lastReceipt.amountTotal/100).toLocaleString(undefined,{style:"currency",currency:data.lastReceipt.currency||"USD"})} monthly{data.lastReceipt.customerEmail?` · ${data.lastReceipt.customerEmail}`:""}</p></div><div>{data.lastReceipt.hostedInvoiceUrl&&<a href={data.lastReceipt.hostedInvoiceUrl} target="_blank" rel="noreferrer">View invoice</a>}{data.lastReceipt.invoicePdf&&<a href={data.lastReceipt.invoicePdf} target="_blank" rel="noreferrer">Download PDF</a>}</div></section>}
       <section className="today-card">
         <div className="today-copy">
           <span className="soft-label">TODAY’S FLOW</span>
@@ -2295,6 +2304,7 @@ function Meals({
   const [recipeLibraryPage,setRecipeLibraryPage]=useState(0);
   const [recipeSearch,setRecipeSearch]=useState("");
   const [recipeSearchResults,setRecipeSearchResults]=useState<LiveVideoRecipe[]>([]);
+  const [recipeSearchMessage,setRecipeSearchMessage]=useState("");
   const [requestedRecipeTitle,setRequestedRecipeTitle]=useState("");
   const [showMealLogger,setShowMealLogger]=useState(false);
   const [mealLog,setMealLog]=useState({name:"",ingredients:"",servings:1,calories:0,protein:0,carbs:0,fat:0,source:"flow-estimate" as OffPlanMeal["source"],notes:""});
@@ -2396,7 +2406,8 @@ function Meals({
     const query=recipeSearch.trim();
     if(!query)return;
     setLiveRecipesLoading(true);
-    try{const response=await fetch(`/api/recipes/search?q=${encodeURIComponent(query)}&creator=1`);const result=await response.json() as {recipes?:LiveVideoRecipe[]};const matches=result.recipes||[];setRecipeSearchResults(matches);setLiveRecipes(current=>[...matches,...current].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index))}finally{setLiveRecipesLoading(false)}
+    setRecipeSearchMessage(`Searching recipes for “${query}”…`);
+    try{const response=await fetch(`/api/recipes/search?q=${encodeURIComponent(query)}&creator=1`);const result=await response.json() as {recipes?:LiveVideoRecipe[];error?:string};if(!response.ok)throw new Error(result.error||"Recipe search could not be completed.");const matches=result.recipes||[];setRecipeSearchResults(matches);setRecipeSearchMessage(matches.length?`Found ${matches.length} recipe${matches.length===1?"":"s"} ranked for “${query}.”`:`No exact recipe was found for “${query}.” Try the main dish, ingredient, cuisine, or appliance name.`);setLiveRecipes(current=>[...matches,...current].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index))}catch(error){setRecipeSearchResults([]);setRecipeSearchMessage(error instanceof Error?error.message:"Recipe search is temporarily unavailable. Please try again.")}finally{setLiveRecipesLoading(false)}
   };
   const setMealDietPattern=(dietPattern:DietPattern)=>{
     const allowed=compatibleFoods(dietPattern);
@@ -3129,8 +3140,8 @@ function Meals({
             <button onClick={() => setMode("setup")}>Edit preferences</button>
           </section>
           <section className="household-plan-summary"><span>PLANNING FOR</span><h3>{householdSize} {householdSize===1?"person":"people"} · {householdAdults} {householdAdults===1?"adult":"adults"}{householdChildren?` · ${householdChildren} ${householdChildren===1?"child":"children"}`:""}</h3><p>{prefs.householdSameTastes===false?"Every household member’s allergies and absolute dislikes are treated as hard exclusions. Shared likes rank recipes; individual toppings can be served separately.":"Flow uses the shared household taste profile for every recipe."} Open any recipe to see its original yield and scale quantities for everyone eating.</p></section>
-          <section className="live-recipe-library"><div><span>SEARCH DISHES, INGREDIENTS &amp; APPLIANCES</span><h3>{liveRecipesLoading?"Searching exact recipe + video records…":recipeSearchResults.length?`${recipeSearchResults.length} results for your search`:`${liveRecipes.length} verified recipes loaded`}</h3><p>Try a dish such as “bourbon chicken” or combine an ingredient and appliance such as “rice Instant Pot.”</p></div><div className="endless-plan-math"><b>{possibilityLabel}</b><small>Plan #{planVersion+1} · every result is checked against your settings</small></div><div className="recipe-library-search"><input aria-label="Search video recipes" value={recipeSearch} onChange={e=>setRecipeSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")searchRecipeLibrary()}} placeholder="Bourbon chicken, rice Instant Pot, air-fryer salmon…"/><button onClick={searchRecipeLibrary} disabled={liveRecipesLoading||!recipeSearch.trim()}>Search recipes</button><button onClick={()=>{setRecipeLibraryPage(page=>page+1);setPlanVersion(version=>version+1)}} disabled={liveRecipesLoading}>Load more recipes</button></div><button className="endless-regenerate" disabled={!selectedVideoMeals.length} onClick={()=>setPlanVersion(version=>version+1)}>✦ Create another completely different week</button><small>Allergies, absolute dislikes, eating style, pantry-only rules, household restrictions, and selected appliances are applied before a result can enter your plan.</small></section>
-          {recipeSearchResults.length>0&&<section className="recipe-search-results"><div><span>SEARCH RESULTS</span><h3>Choose the exact recipe you want</h3><p>{safeRecipeSearchResults.length} of {recipeSearchResults.length} results fit your current safety and dietary settings.</p></div><div className="recipe-result-grid">{safeRecipeSearchResults.slice(0,12).map(recipe=><article key={recipe.id}><img src={recipe.image} alt={`Finished ${recipe.title}`} loading="lazy"/><div><small>{recipe.creator||recipe.cuisine}</small><b>{recipe.title}</b><span>{recipe.ingredients.length} listed ingredients · video included</span><button onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setRequestedRecipeTitle(recipe.title);setShowGrocery(true);setPlanVersion(version=>version+1)}}>{requestedRecipeTitle===recipe.title?"✓ Added to plan":"Add this recipe + grocery list"}</button></div></article>)}</div>{safeRecipeSearchResults.length===0&&<p className="no-safe-search-result">No result can enter the plan without breaking a current allergy, eating-style, household, keto, or appliance rule. Adjust the relevant setting or search another dish.</p>}</section>}
+          <section className="live-recipe-library"><div><span>SEARCH DISHES, INGREDIENTS, CUISINES &amp; APPLIANCES</span><h3>{liveRecipesLoading?"Searching the recipe library…":recipeSearchResults.length?`${recipeSearchResults.length} ranked results`:`${liveRecipes.length} verified recipes loaded`}</h3><p>Search naturally—“bourbon chicken,” “dinner with chicken and rice,” “Southern high-protein breakfast,” or “rice Instant Pot.”</p></div><div className="endless-plan-math"><b>{possibilityLabel}</b><small>Plan #{planVersion+1} · every result is checked against your settings</small></div><div className="recipe-library-search"><input type="search" aria-label="Search recipes" value={recipeSearch} onChange={e=>setRecipeSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")searchRecipeLibrary()}} placeholder="Search dishes, ingredients, cuisine, appliance…"/><button onClick={searchRecipeLibrary} disabled={liveRecipesLoading||!recipeSearch.trim()}>Search recipes</button><button onClick={()=>{setRecipeLibraryPage(page=>page+1);setPlanVersion(version=>version+1)}} disabled={liveRecipesLoading}>Load more recipes</button></div>{recipeSearchMessage&&<p className="recipe-search-message" role="status">{recipeSearchMessage}</p>}<button className="endless-regenerate" disabled={!selectedVideoMeals.length} onClick={()=>setPlanVersion(version=>version+1)}>✦ Create another completely different week</button><small>Allergies, absolute dislikes, eating style, pantry-only rules, household restrictions, and selected appliances are applied before a result can enter your plan.</small></section>
+          {(recipeSearchResults.length>0||recipeSearchMessage)&&<section className="recipe-search-results"><div><span>SEARCH RESULTS</span><h3>Choose a recipe that fits</h3><p>{safeRecipeSearchResults.length} of {recipeSearchResults.length} results fit your current safety and dietary settings.</p></div><div className="recipe-result-grid">{safeRecipeSearchResults.slice(0,12).map(recipe=><article key={recipe.id}><img src={recipe.image} alt={`Finished ${recipe.title}`} loading="lazy"/><div><small>{recipe.creator||recipe.cuisine}</small><b>{recipe.title}</b><span>{recipe.ingredients.length} listed ingredients · video included</span><button onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setRequestedRecipeTitle(recipe.title);setShowGrocery(true);setPlanVersion(version=>version+1)}}>{requestedRecipeTitle===recipe.title?"✓ Added to plan":"Add this recipe + grocery list"}</button></div></article>)}</div>{recipeSearchResults.length>0&&safeRecipeSearchResults.length===0&&<p className="no-safe-search-result">Recipes were found, but none can enter the plan without breaking a current allergy, eating-style, household, keto, or appliance rule. Adjust the relevant setting or search another dish.</p>}</section>}
           {(prefs.health || prefs.allergies) && (
             <div className="care-banner">
               <span>♡</span>
@@ -3275,6 +3286,8 @@ function Profile({
   const [accountOpen, setAccountOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetText, setResetText] = useState("");
+  const [billingMessage,setBillingMessage]=useState("");
+  const openBilling=async()=>{setBillingMessage("Opening secure billing…");try{const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;const response=await fetch("/api/billing/portal",{method:"POST",headers:token?{Authorization:`Bearer ${token}`}:{}});const result=await response.json() as {url?:string;error?:string};if(!response.ok||!result.url)throw new Error(result.error||"Billing could not be opened.");location.assign(result.url)}catch(error){setBillingMessage(error instanceof Error?error.message:"Billing could not be opened.")}};
   const save = () => {
     setData({ ...data, name: name.trim(), sex });
     setEditing(false);
@@ -3353,6 +3366,9 @@ function Profile({
       )}
       <Wearables data={data} setData={setData}/>
       <section className="settings">
+        <h3>Membership &amp; billing</h3>
+        <div className="billing-settings"><span>FlowHF membership<small>{data.accountEmail?.toLowerCase()==="jenniferkolar410@gmail.com"?"Owner access · no payment required":data.subscriptionStatus==="active"?"Active · $5.00 per month":"No active membership recorded"}</small></span>{data.subscriptionStatus==="active"&&data.accountEmail?.toLowerCase()!=="jenniferkolar410@gmail.com"&&<button className="secondary" onClick={openBilling}>Manage billing, invoices &amp; cancellation</button>}</div>
+        {billingMessage&&<p className="billing-message" role="status">{billingMessage}</p>}
         <h3>Workout preferences</h3>
         <div>
           <span>Preferred environments</span>

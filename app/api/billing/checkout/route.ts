@@ -21,7 +21,7 @@ export async function POST(request:Request) {
     profileId=existing[0]?.id||`profile_${user.id}`;
     if(!existing[0]) await getDb().insert(profiles).values({id:profileId,authUserId:user.id,verifiedEmail:user.email?.toLowerCase()||null,displayName:typeof user.user_metadata?.display_name==="string"?user.user_metadata.display_name:null});
   }
-  const form = new URLSearchParams({mode:"subscription",success_url:`${origin}/?checkout=success`,cancel_url:`${origin}/?checkout=canceled`,"line_items[0][price]":billingEnv.STRIPE_PRICE_ID,"line_items[0][quantity]":"1",client_reference_id:sessionId,"metadata[flowhf_session_id]":sessionId,"subscription_data[metadata][flowhf_session_id]":sessionId,integration_identifier:`flowhf_web_${crypto.randomUUID().replaceAll("-","").slice(0,8)}`});
+  const form = new URLSearchParams({mode:"subscription",success_url:`${origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/?checkout=canceled`,"line_items[0][price]":billingEnv.STRIPE_PRICE_ID,"line_items[0][quantity]":"1",client_reference_id:sessionId,"metadata[flowhf_session_id]":sessionId,"subscription_data[metadata][flowhf_session_id]":sessionId,"subscription_data[description]":"FlowHF monthly membership",billing_address_collection:"auto",integration_identifier:`flowhf_web_${crypto.randomUUID().replaceAll("-","").slice(0,8)}`});
   if(profileId){form.set("metadata[flowhf_profile_id]",profileId);form.set("subscription_data[metadata][flowhf_profile_id]",profileId)}
   const checkoutEmail=user?.email||payload.email;
   if (checkoutEmail?.includes("@")) form.set("customer_email",checkoutEmail.trim().toLowerCase());
