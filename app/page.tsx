@@ -5,7 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 
 type Screen =
-  "home" | "builder" | "subscribe" | "plan" | "meals" | "workout" | "run" | "progress" | "profile";
+  "home" | "builder" | "custom-workout" | "subscribe" | "plan" | "meals" | "workout" | "run" | "progress" | "profile";
 type Exercise = {
   name: string;
   reps?: number;
@@ -331,6 +331,7 @@ const hasActiveSubscription = (data: Saved) =>
 const nav = [
   { id: "home", label: "Home", icon: "⌂" },
   { id: "builder", label: "Build My Plan", mobile: "Plan", icon: "✦" },
+  { id: "custom-workout", label: "Build a Workout", icon: "＋" },
   { id: "workout", label: "Today", mobile: "Start", icon: "▶" },
   { id: "run", label: "Run Tracker", icon: "↟" },
   { id: "plan", label: "My Plan", icon: "▤" },
@@ -514,14 +515,14 @@ export default function FlowFitness() {
     localStorage.setItem("flowhf:guest", JSON.stringify({...data,accountCreated:false,accountEmail:undefined}));
   }, [data, loaded, started, authUser]);
   useEffect(() => {
-    const lockedScreens: Screen[] = ["home", "plan", "meals", "workout", "progress"];
+    const lockedScreens: Screen[] = ["home", "plan", "custom-workout", "meals", "workout", "progress"];
     if (loaded && data.resultsGenerated && !hasActiveSubscription(data) && lockedScreens.includes(screen)) {
       history.replaceState({flowScreen:"subscribe"}, "");
       setScreen("subscribe");
     }
   }, [data.resultsGenerated, data.subscriptionStatus, loaded, screen]);
   const go = (s: Screen) => {
-    if (["home", "plan", "meals", "workout", "progress"].includes(s) && data.resultsGenerated && !hasActiveSubscription(data)) {
+    if (["home", "plan", "custom-workout", "meals", "workout", "progress"].includes(s) && data.resultsGenerated && !hasActiveSubscription(data)) {
       s = "subscribe";
     }
     history.pushState({ flowScreen: s }, "");
@@ -618,6 +619,7 @@ export default function FlowFitness() {
         )}{" "}
         {screen === "subscribe" && <SubscriptionGate data={data} setData={setData} go={go} onUnlocked={()=>{go("plan");if(!isStandalone)setShowInstallHelp(true)}} />}{" "}
         {screen === "plan" && (data.plan.length?<Plan data={data} go={go} />:<Builder data={data} setData={setData} go={go} />)}{" "}
+        {screen === "custom-workout" && <CustomWorkoutBuilder data={data} setData={setData} go={go}/>} {" "}
         {screen === "meals" && <Meals data={data} setData={setData} />}{" "}
         {screen === "workout" && data.plan.length>0 && (
           <Live
@@ -845,6 +847,9 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
             </button>
             <button className="run-start-button" onClick={() => go("run")}>
               ↟ &nbsp; Free run <span>GPS distance + speed</span>
+            </button>
+            <button className="run-start-button" onClick={() => go("custom-workout")}>
+              ＋ &nbsp; Build my own <span>Exercises + equipment</span>
             </button>
           </div>
         </div>
@@ -1345,6 +1350,27 @@ function SubscriptionGate({data,setData,go,onUnlocked}:{data:Saved;setData:(valu
   </div>;
 }
 
+const workoutLibrary=[
+  ["Bodyweight squat","Lower body","Bodyweight"],["Reverse lunge","Lower body","Bodyweight"],["Forward lunge","Lower body","Bodyweight"],["Lateral lunge","Lower body","Bodyweight"],["Glute bridge","Glutes","Floor / mat"],["Single-leg glute bridge","Glutes","Floor / mat"],["Clamshell","Hips","Floor / mat"],["Donkey kick","Glutes","Floor / mat"],["Fire hydrant","Hips","Floor / mat"],["Calf raise","Lower body","Bodyweight"],
+  ["Wall push-up","Chest","Wall"],["Knee push-up","Chest","Floor / mat"],["Push-up","Chest","Bodyweight"],["Plank","Core","Floor / mat"],["Side plank","Core","Floor / mat"],["Dead bug","Core","Floor / mat"],["Bird dog","Core","Floor / mat"],["Mountain climber","Full body","Bodyweight"],["Standing abdominal brace","Core","None"],["Controlled stomach vacuum","Core","None"],
+  ["Dumbbell goblet squat","Lower body","Dumbbells"],["Dumbbell Romanian deadlift","Hamstrings","Dumbbells"],["Dumbbell chest press","Chest","Dumbbells"],["One-arm dumbbell row","Back","Dumbbells"],["Dumbbell shoulder press","Shoulders","Dumbbells"],["Dumbbell lateral raise","Shoulders","Dumbbells"],["Dumbbell biceps curl","Arms","Dumbbells"],["Dumbbell triceps extension","Arms","Dumbbells"],["Dumbbell step-up","Lower body","Dumbbells + step"],["Dumbbell farmer carry","Full body","Dumbbells"],
+  ["Kettlebell deadlift","Lower body","Kettlebell"],["Kettlebell goblet squat","Lower body","Kettlebell"],["Kettlebell swing","Full body","Kettlebell"],["Resistance-band lateral walk","Hips","Resistance band"],["Band glute kick-back","Glutes","Resistance band"],["Band pull-apart","Back","Resistance band"],["Band chest press","Chest","Resistance band"],["Band face pull","Back","Resistance band"],["Band pallof press","Core","Resistance band"],["Assisted pull-up","Back","Pull-up bar / band"],
+  ["Barbell back squat","Lower body","Barbell + rack"],["Barbell deadlift","Full body","Barbell"],["Barbell bench press","Chest","Barbell + bench"],["Barbell hip thrust","Glutes","Barbell + bench"],["Cable row","Back","Cable machine"],["Cable chest fly","Chest","Cable machine"],["Cable kick-back","Glutes","Cable machine"],["Lat pull-down","Back","Lat pull-down machine"],["Leg press","Lower body","Leg press machine"],["Leg extension","Quadriceps","Leg extension machine"],["Hamstring curl","Hamstrings","Leg curl machine"],["Chest press machine","Chest","Chest press machine"],["Smith-machine squat","Lower body","Smith machine"],
+  ["Chair sit-to-stand","Lower body","Chair"],["Seated knee extension","Lower body","Chair"],["Seated band row","Back","Chair + band"],["Chair-supported balance","Balance","Chair"],["Bed heel slide","Mobility","Bed"],["Bed glute bridge","Glutes","Bed"],["Side-lying bed leg lift","Hips","Bed"],["Pool forward walk","Full body","Pool"],["Water row","Back","Pool"],["Pool-wall flutter kick","Lower body","Pool wall"],["Standing water hip abduction","Hips","Pool"],["Beginner pole-supported squat","Lower body","Pole"],
+  ["Treadmill walk","Cardio","Treadmill"],["Treadmill run","Cardio","Treadmill"],["Stationary bike","Cardio","Exercise bike"],["Elliptical","Cardio","Elliptical"],["Rowing machine","Full body","Rowing machine"],["Stair climber","Cardio","Stair climber"],["Jump rope","Cardio","Jump rope"],["Battle ropes","Full body","Battle ropes"],["Box step-up","Lower body","Plyometric box"],["Medicine-ball slam","Full body","Medicine ball"],["Stability-ball crunch","Core","Stability ball"],["BOSU balance hold","Balance","BOSU"],["Foam-roller thoracic mobility","Mobility","Foam roller"],["Yoga cat-cow","Mobility","Yoga mat"],["Pilates hundred","Core","Pilates mat"],["Dance side step","Cardio","None"]
+] as const;
+
+function CustomWorkoutBuilder({data,setData,go}:{data:Saved;setData:(data:Saved)=>void;go:(screen:Screen)=>void}){
+  const [search,setSearch]=useState(""),[area,setArea]=useState("All areas"),[equipment,setEquipment]=useState("All equipment"),[title,setTitle]=useState("My Custom Flow"),[selected,setSelected]=useState<Exercise[]>([]),[customName,setCustomName]=useState("");
+  const areas=["All areas",...new Set(workoutLibrary.map(item=>item[1]))],equipmentOptions=["All equipment",...new Set(workoutLibrary.map(item=>item[2]))];
+  const matches=workoutLibrary.filter(item=>(area==="All areas"||item[1]===area)&&(equipment==="All equipment"||item[2]===equipment)&&`${item[0]} ${item[1]} ${item[2]}`.toLowerCase().includes(search.toLowerCase()));
+  const add=(name:string,target?:string,gear?:string)=>{const exercise=exerciseFromName(name);setSelected(items=>[...items,{...exercise,target:target||exercise.target,equipment:gear||exercise.equipment}])};
+  const update=(index:number,changes:Partial<Exercise>)=>setSelected(items=>items.map((item,i)=>i===index?{...item,...changes}:item));
+  const move=(index:number,direction:-1|1)=>setSelected(items=>{const next=[...items],target=index+direction;if(target<0||target>=next.length)return items;[next[index],next[target]]=[next[target],next[index]];return next});
+  const save=(start:boolean)=>{if(!selected.length)return;const duration=Math.max(5,Math.round(selected.reduce((total,item)=>total+(item.seconds||((item.reps||10)*4))*item.sets+item.rest*Math.max(0,item.sets-1),0)/60));const workout:Workout={title:title.trim()||"My Custom Flow",focus:[...new Set(selected.map(item=>item.target.split("·")[0].trim()))].slice(0,3).join(" · "),duration,exercises:selected};setData({...data,plan:start?[workout,...data.plan]:[...data.plan,workout]});go(start?"workout":"plan")};
+  return <div className="page custom-workout-page"><Header eyebrow="BUILD YOUR OWN FLOW" title="Every move, your way" sub="Choose exercises from every environment and equipment style, then customize the complete workout."/><section className="custom-workout-tools"><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search squat, back, dumbbells, chair, pool…" aria-label="Search exercises"/><select value={area} onChange={event=>setArea(event.target.value)} aria-label="Filter by body area">{areas.map(option=><option key={option}>{option}</option>)}</select><select value={equipment} onChange={event=>setEquipment(event.target.value)} aria-label="Filter by equipment">{equipmentOptions.map(option=><option key={option}>{option}</option>)}</select></section><section className="custom-exercise-layout"><div className="exercise-catalog"><div className="catalog-heading"><div><span>EXERCISE LIBRARY</span><h3>{matches.length} matching movements</h3></div><p>Each movement includes form guidance, target area, equipment, modification, and a visual demonstration.</p></div><div className="catalog-grid">{matches.map(item=><article key={`${item[0]}-${item[2]}`}><FormDiagram name={item[0]}/><div><b>{item[0]}</b><small>{item[1]} · {item[2]}</small><p>{exerciseFromName(item[0]).cue}</p><button onClick={()=>add(item[0],item[1],item[2])}>＋ Add exercise</button></div></article>)}</div><div className="custom-movement"><input value={customName} onChange={event=>setCustomName(event.target.value)} placeholder="Add an exercise not listed"/><button disabled={!customName.trim()} onClick={()=>{add(customName.trim(),"Custom focus","User-selected");setCustomName("")}}>Add my exercise</button></div></div><aside className="workout-composer"><span>YOUR WORKOUT</span><input className="workout-title-input" value={title} onChange={event=>setTitle(event.target.value)} aria-label="Workout title"/><p>{selected.length?`${selected.length} exercise${selected.length===1?"":"s"} selected`:"Choose exercises to begin."}</p>{selected.map((exercise,index)=><article key={`${exercise.name}-${index}`}><div className="composer-head"><b>{index+1}. {exercise.name}</b><div><button onClick={()=>move(index,-1)} disabled={!index}>↑</button><button onClick={()=>move(index,1)} disabled={index===selected.length-1}>↓</button><button onClick={()=>setSelected(items=>items.filter((_,i)=>i!==index))}>×</button></div></div><div className="composer-fields"><label>Sets<input type="number" min="1" max="10" value={exercise.sets} onChange={event=>update(index,{sets:Number(event.target.value)})}/></label><label>{exercise.seconds?"Seconds":"Reps"}<input type="number" min="1" max="300" value={exercise.seconds||exercise.reps||12} onChange={event=>update(index,exercise.seconds?{seconds:Number(event.target.value)}:{reps:Number(event.target.value)})}/></label><label>Rest<input type="number" min="0" max="300" value={exercise.rest} onChange={event=>update(index,{rest:Number(event.target.value)})}/></label></div><label className="side-instruction">Side / special instruction<input value={exercise.side||"Both sides evenly"} onChange={event=>update(index,{side:event.target.value})}/></label><details><summary>Form, purpose &amp; modification</summary><p><b>Form:</b> {exercise.cue}</p><p><b>Why:</b> {exercise.why}</p><p><b>Easier:</b> {exercise.modification}</p></details></article>)}<div className="composer-actions"><button className="secondary" disabled={!selected.length} onClick={()=>save(false)}>Save to my plan</button><button className="primary" disabled={!selected.length} onClick={()=>save(true)}>Save &amp; start now</button></div></aside></section></div>
+}
+
 function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
   const [open, setOpen] = useState(0);
   return (
@@ -1367,6 +1393,7 @@ function Plan({ data, go }: { data: Saved; go: (s: Screen) => void }) {
         </div>
         <button onClick={() => go("builder")}>Edit preferences</button>
       </div>
+      <button className="build-own-workout" onClick={()=>go("custom-workout")}>＋ Build my own workout</button>
       <div className="program">
         <div className="week-head">
           <h2>Your training week</h2>
