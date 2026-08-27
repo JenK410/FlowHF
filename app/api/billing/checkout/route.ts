@@ -14,6 +14,7 @@ export async function POST(request:Request) {
   const sessionId = cookieValue(request,"flowhf_session") || crypto.randomUUID();
   const payload = await request.json().catch(()=>({})) as {email?:string};
   const user=await verifiedUser(request);
+  if(!user)return Response.json({error:"Create an account or sign in before continuing to payment.",accountRequired:true},{status:401});
   if(isFlowHFOwner(user)) return Response.json({ownerAccess:true});
   let profileId:string|undefined;
   if(user){

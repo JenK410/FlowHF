@@ -1,7 +1,7 @@
 import {env} from "cloudflare:workers";
 import {eq} from "drizzle-orm";
 import {getDb} from "../../../../db";
-import {subscriptions} from "../../../../db/schema";
+import {guestSessions,subscriptions} from "../../../../db/schema";
 
 type WebhookEnv={STRIPE_WEBHOOK_SECRET?:string};
 const bytesToHex=(bytes:ArrayBuffer)=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -12,7 +12,7 @@ export async function POST(request:Request){
   const secret=(env as unknown as WebhookEnv).STRIPE_WEBHOOK_SECRET;if(!secret)return new Response("Webhook not configured",{status:503});
   const raw=await request.text();if(!await verify(raw,request.headers.get("stripe-signature")||"",secret))return new Response("Invalid signature",{status:400});
   const event=JSON.parse(raw) as {id:string;type:string;data:{object:Record<string,unknown>}};const object=event.data.object as Record<string,any>;const sessionId=object.metadata?.flowhf_session_id||object.client_reference_id;const profileId=object.metadata?.flowhf_profile_id;if(!sessionId&&!profileId)return Response.json({received:true});const db=getDb();
-  if(event.type==="checkout.session.completed"){const subscriptionId=typeof object.subscription==="string"?object.subscription:null;await db.insert(subscriptions).values({id:event.id,profileId:profileId||null,guestSessionId:sessionId||null,stripeCustomerId:typeof object.customer==="string"?object.customer:null,stripeSubscriptionId:subscriptionId,status:object.payment_status==="paid"?"active":"pending"}).onConflictDoUpdate({target:subscriptions.id,set:{profileId:profileId||null,status:object.payment_status==="paid"?"active":"pending",updatedAt:new Date().toISOString()}})}
+  if(event.type==="checkout.session.completed"){const subscriptionId=typeof object.subscription==="string"?object.subscription:null,guestId=profileId?null:(sessionId||null);if(guestId)await db.insert(guestSessions).values({id:guestId,expiresAt:new Date(Date.now()+2592000000).toISOString()}).onConflictDoNothing();await db.insert(subscriptions).values({id:event.id,profileId:profileId||null,guestSessionId:guestId,stripeCustomerId:typeof object.customer==="string"?object.customer:null,stripeSubscriptionId:subscriptionId,status:object.payment_status==="paid"?"active":"pending"}).onConflictDoUpdate({target:subscriptions.id,set:{profileId:profileId||null,guestSessionId:guestId,status:object.payment_status==="paid"?"active":"pending",updatedAt:new Date().toISOString()}})}
   else if(event.type.startsWith("customer.subscription.")){const stripeSubscriptionId=String(object.id||"");const periodEnd=object.current_period_end?new Date(Number(object.current_period_end)*1000).toISOString():null;const existing=await db.select({id:subscriptions.id}).from(subscriptions).where(eq(subscriptions.stripeSubscriptionId,stripeSubscriptionId)).limit(1);if(existing[0])await db.update(subscriptions).set({profileId:profileId||undefined,status:String(object.status||"none"),currentPeriodEnd:periodEnd,updatedAt:new Date().toISOString()}).where(eq(subscriptions.id,existing[0].id));else await db.insert(subscriptions).values({id:event.id,profileId:profileId||null,guestSessionId:sessionId||null,stripeSubscriptionId,status:String(object.status||"none"),currentPeriodEnd:periodEnd})}
   return Response.json({received:true});
 }
