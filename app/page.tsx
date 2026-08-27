@@ -469,9 +469,7 @@ export default function FlowFitness() {
           }
         }
       } else {
-        const guestSaved = localStorage.getItem("flowhf:guest") || localStorage.getItem("flow-fitness");
-        if (guestSaved) try { saved = JSON.parse(guestSaved) as Saved; } catch {}
-        if (saved?.accountCreated) saved = {...saved, accountCreated:false, accountEmail:undefined, profileId:newPrivateId("guest")};
+        saved = null;
       }
       let hasSavedProfile = false;
       if (saved) {
@@ -539,7 +537,7 @@ export default function FlowFitness() {
       const timer=setTimeout(()=>void supabase.from("flowhf_user_state").upsert({user_id:authUser.id,state:owned,updated_at:new Date().toISOString()},{onConflict:"user_id"}),250);
       return ()=>clearTimeout(timer);
     }
-    localStorage.setItem("flowhf:guest", JSON.stringify({...data,accountCreated:false,accountEmail:undefined}));
+    return;
   }, [data, loaded, started, authUser]);
   useEffect(() => {
     const lockedScreens: Screen[] = ["home", "plan", "custom-workout", "meals", "workout", "progress"];
@@ -593,19 +591,7 @@ export default function FlowFitness() {
   if (!started)
     return (
       <Welcome
-        start={() => {
-          setData({...cleanInitial, profileId:newPrivateId("guest"), sessionId:newPrivateId("session")});
-          setStarted(true);
-          history.pushState({ flowScreen: "builder" }, "");
-          setScreen("builder");
-        }}
         onAuthenticated={authenticated}
-        demo={() => {
-          setData(demoInitial);
-          setStarted(true);
-          history.pushState({ flowScreen: "home" }, "");
-          setScreen("home");
-        }}
       />
     );
   return (
@@ -696,7 +682,7 @@ export default function FlowFitness() {
   );
 }
 
-function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthenticated:(user:User,isNew:boolean)=>void; demo: () => void }) {
+function Welcome({onAuthenticated}:{onAuthenticated:(user:User,isNew:boolean)=>void|Promise<void>}) {
   const [showAccount,setShowAccount]=useState(false);
   const [authMode,setAuthMode]=useState<"signup"|"signin">("signup");
   return (
@@ -732,18 +718,13 @@ function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthen
             and meal plans around your body, preferences, environment, and
             experience.
           </p>
-          <button className="primary" onClick={start}>
-            Continue as guest <span>→</span>
-          </button>
-          <div className="welcome-auth-actions"><button className="secondary welcome-account" onClick={()=>{setAuthMode("signup");setShowAccount(true)}}>Create account</button><button className="signin-link" onClick={()=>{setAuthMode("signin");setShowAccount(true)}}>Already have an account? <b>Sign in</b></button></div>
-          <button className="demo-button" onClick={demo}>
-            Explore a sample plan
-          </button>
-          <small>Nothing is prefilled. You’re in control from the start.</small>
+          <button className="primary" onClick={()=>{setAuthMode("signup");setShowAccount(true)}}>Create my FlowHF account <span>→</span></button>
+          <div className="welcome-auth-actions"><button className="secondary welcome-account" onClick={()=>{setAuthMode("signin");setShowAccount(true)}}>Sign in</button></div>
+          <small>An account is required so your answers, subscription, plans, and progress always stay connected.</small>
         </div>
       </section>
       <footer>
-        Move. Nourish. Grow. Flow. &nbsp;·&nbsp; No account required.
+        Move. Nourish. Grow. Flow. &nbsp;·&nbsp; Your private Flow follows your account.
       </footer>
       {showAccount&&<div className="account-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAccount(false)}}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="create-account-title"><button className="account-modal-close" aria-label="Close account form" onClick={()=>setShowAccount(false)}>×</button><AuthPanel key={authMode} initialMode={authMode} onAuthenticated={onAuthenticated}/></section></div>}
     </main>
@@ -3327,7 +3308,7 @@ function Wearables({data,setData}:{data:Saved;setData:(data:Saved)=>void}){
   };
   const addProvider=(provider:string)=>{const id=`provider-${provider.toLowerCase().replace(/\W/g,"-")}`;if(connections.some(item=>item.id===id)){setMessage(`${provider} setup is already saved.`);return}setData({...data,wearables:[...connections,{id,name:provider,provider,connectedAt:new Date().toISOString(),status:"setup-needed"}]});setMessage(`${provider} is selected. Official health-data authorization will become available when its provider credentials are configured.`)};
   const remove=(id:string)=>setData({...data,wearables:connections.filter(item=>item.id!==id)});
-  return <section className="wearables-card"><div className="wearables-head"><div><span>SMART WATCHES &amp; TRACKERS</span><h3>Connect your wearable</h3><p>{message}</p></div><button className="primary" disabled={pairing} onClick={pairBluetooth}>{pairing?"Pairing…":"＋ Pair Bluetooth device"}</button></div><div className="wearable-providers">{["Apple Watch / Health","Fitbit","Garmin","Samsung Health","Google Health Connect"].map(provider=><button key={provider} onClick={()=>addProvider(provider)}><b>{provider}</b><small>{provider.startsWith("Apple")?"Requires iPhone app authorization":"Official authorization required"}</small></button>)}</div>{connections.length>0&&<div className="connected-wearables">{connections.map(item=><article key={item.id}><span>{item.status==="paired"?"✓":"○"}</span><div><b>{item.name}</b><small>{item.status==="paired"?"Paired on this device":"Selected · setup required"}</small></div><button onClick={()=>remove(item.id)} aria-label={`Remove ${item.name}`}>Remove</button></article>)}</div>}<p className="wearable-privacy">Wearable data belongs only to this guest session or signed-in account. FlowHF never shares it with another profile.</p></section>
+  return <section className="wearables-card"><div className="wearables-head"><div><span>SMART WATCHES &amp; TRACKERS</span><h3>Connect your wearable</h3><p>{message}</p></div><button className="primary" disabled={pairing} onClick={pairBluetooth}>{pairing?"Pairing…":"＋ Pair Bluetooth device"}</button></div><div className="wearable-providers">{["Apple Watch / Health","Fitbit","Garmin","Samsung Health","Google Health Connect"].map(provider=><button key={provider} onClick={()=>addProvider(provider)}><b>{provider}</b><small>{provider.startsWith("Apple")?"Requires iPhone app authorization":"Official authorization required"}</small></button>)}</div>{connections.length>0&&<div className="connected-wearables">{connections.map(item=><article key={item.id}><span>{item.status==="paired"?"✓":"○"}</span><div><b>{item.name}</b><small>{item.status==="paired"?"Paired on this device":"Selected · setup required"}</small></div><button onClick={()=>remove(item.id)} aria-label={`Remove ${item.name}`}>Remove</button></article>)}</div>}<p className="wearable-privacy">Wearable data belongs only to this signed-in account. FlowHF never shares it with another profile.</p></section>
 }
 
 function Profile({
