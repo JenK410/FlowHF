@@ -327,6 +327,9 @@ const newPrivateId = (prefix: string) =>
 
 const hasActiveSubscription = (data: Saved) =>
   data.subscriptionStatus === "active";
+const hasMeaningfulSavedData=(saved:Saved|null|undefined)=>!!saved&&!!(saved.accountCreated||saved.onboarded||saved.name||saved.goal?.trim()||saved.mealPrefs||saved.checkins?.length||saved.completed||saved.plan?.length);
+const readSavedState=(key:string)=>{try{const value=localStorage.getItem(key);return value?JSON.parse(value) as Saved:null}catch{return null}};
+const pendingSignupKey="flowhf:pending-signup";
 
 const nav = [
   { id: "home", label: "Home", icon: "⌂" },
@@ -426,6 +429,7 @@ export default function FlowFitness() {
   const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const restoredUserRef=useRef<string|null>(null);
   const [installPrompt,setInstallPrompt]=useState<InstallPromptEvent|null>(null);
   const [showInstallHelp,setShowInstallHelp]=useState(false);
   const [isStandalone,setIsStandalone]=useState(false);
@@ -453,8 +457,15 @@ export default function FlowFitness() {
         const remote = await supabase.from("flowhf_user_state").select("state").eq("user_id", user.id).maybeSingle();
         saved = remote.data?.state as Saved | null;
         if (!saved) {
-          const cached = localStorage.getItem(`flowhf:user:${user.id}`);
-          if (cached) try { saved = JSON.parse(cached) as Saved; } catch {}
+          saved=readSavedState(`flowhf:user:${user.id}`);
+          const pending=readSavedState(pendingSignupKey) as (Saved&{pendingEmail?:string})|null;
+          if(!saved&&pending?.pendingEmail?.toLowerCase()===user.email?.toLowerCase())saved=pending;
+          if(!saved){const guest=readSavedState("flowhf:guest")||readSavedState("flow-fitness");if(hasMeaningfulSavedData(guest))saved=guest}
+          if(saved&&hasMeaningfulSavedData(saved)){
+            const owned={...saved,accountCreated:true,accountEmail:user.email,profileId:user.id};
+            const savedRemote=await supabase.from("flowhf_user_state").upsert({user_id:user.id,state:owned,updated_at:new Date().toISOString()},{onConflict:"user_id"}).select("user_id").maybeSingle();
+            if(!savedRemote.error){saved=owned;localStorage.setItem(`flowhf:user:${user.id}`,JSON.stringify(owned));localStorage.removeItem(pendingSignupKey);localStorage.removeItem("flowhf:guest")}
+          }
         }
       } else {
         const guestSaved = localStorage.getItem("flowhf:guest") || localStorage.getItem("flow-fitness");
@@ -467,7 +478,7 @@ export default function FlowFitness() {
           saved.goal === demoInitial.goal &&
           saved.completed === demoInitial.completed &&
           !saved.mealPrefs;
-        const hasCreatedData = !!(saved.accountCreated || saved.onboarded || saved.name || saved.goal?.trim() || saved.mealPrefs || saved.checkins?.length || saved.completed);
+        const hasCreatedData = hasMeaningfulSavedData(saved);
         if (!wasBundledDemo && hasCreatedData) {
           hasSavedProfile = true;
           setData(user ? {...saved,accountCreated:true,accountEmail:user.email,name:saved.name||String(user.user_metadata?.display_name||"")} : saved);
@@ -480,8 +491,19 @@ export default function FlowFitness() {
         setStarted(true);
       } else history.replaceState({ flowScreen: hasSavedProfile ? "home" : "welcome" }, "");
       setLoaded(true);
+      restoredUserRef.current=user?.id||null;
     })();
   }, []);
+  useEffect(()=>{
+    if(!supabase)return;
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+      const user=session?.user;
+      if(!user||restoredUserRef.current===user.id)return;
+      restoredUserRef.current=user.id;
+      setTimeout(()=>void authenticated(user,false),0);
+    });
+    return()=>subscription.unsubscribe();
+  },[]);
   useEffect(()=>{
     if(!loaded)return;
     const params=new URLSearchParams(location.search),checkoutId=params.get("session_id");
@@ -509,7 +531,7 @@ export default function FlowFitness() {
     if (authUser && supabase) {
       const owned = {...data,accountCreated:true,accountEmail:authUser.email,profileId:authUser.id};
       localStorage.setItem(`flowhf:user:${authUser.id}`, JSON.stringify(owned));
-      const timer=setTimeout(()=>void supabase.from("flowhf_user_state").upsert({user_id:authUser.id,state:owned,updated_at:new Date().toISOString()}),450);
+      const timer=setTimeout(()=>void supabase.from("flowhf_user_state").upsert({user_id:authUser.id,state:owned,updated_at:new Date().toISOString()},{onConflict:"user_id"}),250);
       return ()=>clearTimeout(timer);
     }
     localStorage.setItem("flowhf:guest", JSON.stringify({...data,accountCreated:false,accountEmail:undefined}));
@@ -544,6 +566,7 @@ export default function FlowFitness() {
     if(!isNew&&supabase){
       const remote=await supabase.from("flowhf_user_state").select("state").eq("user_id",user.id).maybeSingle();
       next=remote.data?.state as Saved|null;
+      if(!next){const pending=readSavedState(pendingSignupKey) as (Saved&{pendingEmail?:string})|null;const guest=readSavedState("flowhf:guest")||readSavedState("flow-fitness");if(pending?.pendingEmail?.toLowerCase()===user.email?.toLowerCase()&&hasMeaningfulSavedData(pending))next=pending;else if(hasMeaningfulSavedData(guest))next=guest}
     }
     next=next||{...(isNew&&started?data:cleanInitial),name:(isNew&&data.name)||String(user.user_metadata?.display_name||""),accountEmail:user.email,accountCreated:true,profileId:user.id,sessionId:newPrivateId("session")};
     if(supabase){
@@ -552,6 +575,9 @@ export default function FlowFitness() {
         const access=await fetch("/api/billing/entitlement",{cache:"no-store",headers:{Authorization:`Bearer ${token}`}}).then(response=>response.json()).catch(()=>null) as {active?:boolean}|null;
         if(access?.active)next={...next,subscriptionStatus:"active",subscriptionTier:"flowhf-monthly",subscriptionCheckedAt:new Date().toISOString()};
       }
+      const owned={...next,accountCreated:true,accountEmail:user.email,profileId:user.id};
+      const savedRemote=await supabase.from("flowhf_user_state").upsert({user_id:user.id,state:owned,updated_at:new Date().toISOString()},{onConflict:"user_id"}).select("user_id").maybeSingle();
+      if(!savedRemote.error){next=owned;localStorage.setItem(`flowhf:user:${user.id}`,JSON.stringify(owned));localStorage.removeItem(pendingSignupKey);localStorage.removeItem("flowhf:guest")}
     }
     setData(next);
     setStarted(true);
@@ -719,7 +745,7 @@ function Welcome({ start, onAuthenticated, demo }: { start: () => void; onAuthen
   );
 }
 
-function AuthPanel({onAuthenticated,initialMode="signup"}:{onAuthenticated:(user:User,isNew:boolean)=>void;initialMode?:"signup"|"signin"}) {
+function AuthPanel({onAuthenticated,initialMode="signup"}:{onAuthenticated:(user:User,isNew:boolean)=>void|Promise<void>;initialMode?:"signup"|"signin"}) {
   const [mode,setMode]=useState<"signup"|"signin">(initialMode);
   const [name,setName]=useState("");
   const [email,setEmail]=useState("");
@@ -738,14 +764,16 @@ function AuthPanel({onAuthenticated,initialMode="signup"}:{onAuthenticated:(user
     if(mode==="signup"&&!accepted)return setMessage("Accept the Terms and Privacy Notice to continue.");
     setBusy(true);
     if(mode==="signup"){
+      const guest=readSavedState("flowhf:guest")||readSavedState("flow-fitness")||{...cleanInitial,name:name.trim()};
+      localStorage.setItem(pendingSignupKey,JSON.stringify({...guest,name:guest.name||name.trim(),pendingEmail:email.trim().toLowerCase()}));
       const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:"https://flowhf.com",data:{display_name:name.trim()}}});
       if(error)setMessage(error.message);
-      else if(data.session&&data.user)onAuthenticated(data.user,true);
+      else if(data.session&&data.user)await onAuthenticated(data.user,true);
       else setMessage("Check your email to verify your FlowHF account. Your answers on this device will stay here until you sign in.");
     }else{
       const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
       if(error)setMessage(error.message);
-      else if(data.user)onAuthenticated(data.user,false);
+      else if(data.user)await onAuthenticated(data.user,false);
     }
     setBusy(false);
   };
