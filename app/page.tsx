@@ -425,6 +425,18 @@ function generateVisualPlan(draft: Saved): Workout[] {
   }));
 }
 
+const workoutSelectionKey=(value:Saved)=>JSON.stringify({
+  goal:value.goal,
+  environments:value.environments,
+  activity:value.activity,
+  experience:value.experience,
+  sex:value.sex,
+  days:value.days,
+  goalStyle:value.goalStyle,
+  bodyAreas:value.bodyAreas||[],
+  bodyReviewNotes:value.bodyReviewNotes||"",
+});
+
 export default function FlowFitness() {
   const [screen, setScreen] = useState<Screen>("home");
   const [data, setData] = useState<Saved>(cleanInitial);
@@ -1016,7 +1028,10 @@ function Builder({
   const [onboardingKitchenAnalyzing,setOnboardingKitchenAnalyzing]=useState(false);
   const [onboardingKitchenMessage,setOnboardingKitchenMessage]=useState("");
   useEffect(()=>{
-    const timer=setTimeout(()=>setData(current=>({...current,...draft,accountCreated:current.accountCreated,accountEmail:current.accountEmail,profileId:current.profileId||draft.profileId,subscriptionStatus:current.subscriptionStatus||draft.subscriptionStatus,subscriptionTier:current.subscriptionTier||draft.subscriptionTier})),200);
+    const timer=setTimeout(()=>setData(current=>{
+      const workoutChoicesChanged=current.onboarded&&workoutSelectionKey(current)!==workoutSelectionKey(draft);
+      return {...current,...draft,plan:workoutChoicesChanged?generateVisualPlan(draft):current.plan,resultsGenerated:workoutChoicesChanged?true:current.resultsGenerated,accountCreated:current.accountCreated,accountEmail:current.accountEmail,profileId:current.profileId||draft.profileId,subscriptionStatus:current.subscriptionStatus||draft.subscriptionStatus,subscriptionTier:current.subscriptionTier||draft.subscriptionTier};
+    }),200);
     return()=>clearTimeout(timer);
   },[draft,setData]);
   const generatedPlan = useMemo(() => generateVisualPlan(draft), [draft]);
@@ -1069,6 +1084,7 @@ function Builder({
         }
         sub="Simple answers are enough. You can change anything later."
       />
+      {data.onboarded&&<section className="saved-plan-options"><div><span>✓ YOUR SAVED CHOICES ARE LOADED</span><p>Change only what you want. Any new or changed workout selection automatically replaces your previous generated plan so it matches your current choices.</p></div><button onClick={()=>go("plan")}>Done editing → My Plan</button></section>}
       <div className="stepper">
         {Array.from({ length: 20 }, (_, index) => index + 1).map((x) => (
           <i key={x} className={x <= step ? "done" : ""} />
@@ -3349,7 +3365,8 @@ function Profile({
   const [billingMessage,setBillingMessage]=useState("");
   const openBilling=async()=>{setBillingMessage("Opening secure billing…");try{const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;const response=await fetch("/api/billing/portal",{method:"POST",headers:token?{Authorization:`Bearer ${token}`}:{}});const result=await response.json() as {url?:string;error?:string};if(!response.ok||!result.url)throw new Error(result.error||"Billing could not be opened.");location.assign(result.url)}catch(error){setBillingMessage(error instanceof Error?error.message:"Billing could not be opened.")}};
   const save = () => {
-    setData({ ...data, name: name.trim(), sex });
+    const updated={...data,name:name.trim(),sex};
+    setData({...updated,plan:data.onboarded&&workoutSelectionKey(updated)!==workoutSelectionKey(data)?generateVisualPlan(updated):data.plan});
     setEditing(false);
   };
   return (
