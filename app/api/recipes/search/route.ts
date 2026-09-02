@@ -109,8 +109,10 @@ export async function GET(request:Request){
     const creatorQuery=requestUrl.searchParams.get("creator")==="1"?(query||ingredients.slice(0,3).join(" ")):"";
     const creatorQueries=[...new Set([creatorQuery,dishQuery&&dishQuery!==query?`${dishQuery} ${query.match(appliancePattern)?.join(" ")||""}`.trim():""].filter(Boolean))].slice(0,2);
     const creatorMatches=(await Promise.all(creatorQueries.map(value=>creatorRecipes(value)))).flat().filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index);
-    const recipes=[...creatorMatches,...catalogRecipes].filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index);
-    return Response.json({recipes,provider:creatorMatches.length?"TheMealDB + verified public creator videos":"TheMealDB",productionKeyConfigured:!!process.env.THEMEALDB_API_KEY,creatorDiscoveryConfigured:!!process.env.YOUTUBE_API_KEY});
+    const normalizedQuery=cleanSearch(dishQuery||query),queryTokens=normalizedQuery.split(" ").filter(token=>token.length>1&&!searchStopWords.has(token));
+    const recipes=[...creatorMatches,...catalogRecipes].filter((recipe,index,list)=>list.findIndex(item=>item.videoId===recipe.videoId)===index).map(recipe=>{const title=cleanSearch(recipe.title);const matchType:"exact"|"close"|"broad"=!normalizedQuery||title===normalizedQuery?"exact":title.includes(normalizedQuery)||queryTokens.every(token=>title.includes(token))?"close":"broad";return{...recipe,matchType}}).sort((a,b)=>({exact:0,close:1,broad:2}[a.matchType]-{exact:0,close:1,broad:2}[b.matchType]));
+    const counts={exact:recipes.filter(recipe=>recipe.matchType==="exact").length,close:recipes.filter(recipe=>recipe.matchType==="close").length,broad:recipes.filter(recipe=>recipe.matchType==="broad").length};
+    return Response.json({recipes,counts,query:query||null,provider:creatorMatches.length?"TheMealDB + verified public creator videos":"TheMealDB",productionKeyConfigured:!!process.env.THEMEALDB_API_KEY,creatorDiscoveryConfigured:!!process.env.YOUTUBE_API_KEY});
   }catch(error){
     return Response.json({recipes:[],error:error instanceof Error?error.message:"Recipe search is temporarily unavailable."},{status:502});
   }

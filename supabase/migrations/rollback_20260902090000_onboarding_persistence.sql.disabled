@@ -1,0 +1,12 @@
+-- Manual rollback only. Review backup contents before running.
+begin;
+update public.flowhf_user_state target
+set state = backup.state, updated_at = backup.updated_at
+from public.flowhf_user_state_backup_20260902 backup
+where target.user_id = backup.user_id;
+alter table public.flowhf_user_state
+  drop constraint if exists flowhf_user_state_onboarding_step_check,
+  drop column if exists onboarding_completed,
+  drop column if exists onboarding_step,
+  drop column if exists state_version;
+commit;
