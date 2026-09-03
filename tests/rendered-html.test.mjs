@@ -50,7 +50,8 @@ test("contains regression guards for persistence, workout completion and grocery
   assert.match(page, /partialWorkout/);
   assert.match(page, /activeWorkoutId/);
   assert.match(page, /explicitAsymmetry/);
-  assert.match(page, /No fabricated measurements are shown/);
+  assert.match(page, /No estimated measurements are shown/);
+  assert.match(page, /if\(!isOwnerProfile\(value\)\)return null/);
   assert.match(page, /pantry===key\|\|pantry\.includes\(key\)\|\|key\.includes\(pantry\)/);
   assert.match(page, /disabled=\{!mealLogValid\}/);
   assert.match(recipeApi, /matchType/);
