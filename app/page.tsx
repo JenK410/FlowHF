@@ -40,7 +40,10 @@ type RunRecord={id:string;date:string;durationSeconds:number;distanceMeters:numb
 type WearableConnection={id:string;name:string;provider:string;connectedAt:string;status:"paired"|"setup-needed"};
 type BillingReceipt={paid:boolean;status:string;customerEmail?:string|null;amountTotal:number;currency:string;invoiceNumber?:string|null;hostedInvoiceUrl?:string|null;invoicePdf?:string|null};
 type MealPrefs = {
-  dietPattern?: "Carnivore" | "Omnivore" | "Vegetarian" | "Vegan" | "Pescatarian";
+  dietPattern?: "Omnivore"|"Flexitarian"|"Carnivore"|"Vegetarian"|"Lacto-vegetarian"|"Ovo-vegetarian"|"Lacto-ovo vegetarian"|"Vegan"|"Whole-food plant-based"|"Pescatarian"|"Mediterranean"|"Paleo"|"Keto"|"Low-carbohydrate"|"High-protein"|"Balanced"|"Custom";
+  religiousRules?: string[];
+  medicalRestrictions?: string[];
+  customDietRule?: string;
   likes: string[];
   dislikes: string[];
   extrasLiked: string;
@@ -60,6 +63,14 @@ type MealPrefs = {
   macroGoal?: "lose" | "maintain" | "gain";
   macroApproach?: "guided" | "high-protein" | "lower-carb" | "keto" | "custom";
   goalWeight?: number;
+  age?: number;
+  height?: number;
+  heightUnit?: "in"|"cm";
+  waist?: number;
+  waistUnit?: "in"|"cm";
+  mobilityLevel?: "Full mobility"|"Some limitations"|"Chair preferred"|"Bed-based";
+  pregnancyStatus?: "Not applicable"|"Pregnant"|"Postpartum"|"Prefer not to say";
+  movementsToAvoid?: string;
   targetDate?: string;
   customProtein?: number;
   customCarbs?: number;
@@ -75,6 +86,9 @@ type MealPrefs = {
   householdMembers?: HouseholdMember[];
   appliances?: string[];
   sweetTreat?: boolean;
+  maxRepeatsPerWeek?: number;
+  repeatPreference?: "Variety first"|"Some leftovers"|"Meal prep and repeat";
+  breakfastPreference?: "Breakfast foods"|"Any food";
   mealSchedule?: string[][];
   addedRecipes?: LiveVideoRecipe[];
   groceryChecked?: string[];
@@ -1065,7 +1079,8 @@ function Builder({
   const customMacrosValid=mealDraft.macroApproach!=="custom"||[mealDraft.customProtein,mealDraft.customCarbs,mealDraft.customFat].every(value=>typeof value==="number"&&Number.isFinite(value)&&value>=0);
   const suppliedWeightsValid=(!mealDraft.weight||(mealDraft.weight>0&&!!mealDraft.weightUnit))&&(!mealDraft.goalWeight||(mealDraft.goalWeight>0&&!!mealDraft.weightUnit));
   const suppliedDateValid=!mealDraft.targetDate||new Date(`${mealDraft.targetDate}T23:59:59`).getTime()>=Date.now();
-  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.sex && !!draft.activity && !!draft.experience : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step===6 ? !!mealDraft.dietPattern : step===16 ? (mealDraft.appliances?.length||0)>0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach&&customMacrosValid&&suppliedWeightsValid&&suppliedDateValid : true;
+  const bodyInputsValid=!!mealDraft.age&&mealDraft.age>=13&&mealDraft.age<=100&&!!mealDraft.height&&!!mealDraft.heightUnit&&(mealDraft.heightUnit==="cm"?mealDraft.height>=100&&mealDraft.height<=250:mealDraft.height>=40&&mealDraft.height<=98)&&!!mealDraft.mobilityLevel;
+  const canContinue = step === 1 ? !!draft.goal.trim() : step === 2 ? draft.environments.length > 0 : step === 3 ? !!draft.sex && !!draft.activity && !!draft.experience&&bodyInputsValid : step === 4 ? !!draft.goalStyle : step === 5 ? draft.days > 0 : step===6 ? !!mealDraft.dietPattern : step===16 ? (mealDraft.appliances?.length||0)>0 : step === 18 ? !!mealDraft.style && mealDraft.mealsPerDay > 0 : step===19 ? !!mealDraft.macroGoal&&!!mealDraft.macroApproach&&customMacrosValid&&suppliedWeightsValid&&suppliedDateValid : true;
   const persistOnboarding=async(value:Saved)=>{if(!supabase)return;const user=(await supabase.auth.getUser()).data.user;if(!user)return;const owned={...value,accountCreated:true,accountEmail:user.email,profileId:user.id};await supabase.from("flowhf_user_state").upsert({user_id:user.id,state:owned,onboarding_completed:completedOnboarding(owned),onboarding_step:owned.onboardingStep||1,state_version:Date.now(),updated_at:new Date().toISOString()},{onConflict:"user_id"})};
   const next = async() =>{
     if(!canContinue)return;
@@ -1196,6 +1211,10 @@ function Builder({
               value={draft.experience}
               set={(experience) => setDraft({ ...draft, experience })}
             />
+            <div className="personalization-grid"><label>Age<input type="number" min="13" max="100" value={mealDraft.age||""} onChange={e=>updateMeal({age:+e.target.value||undefined})}/></label><label>Height<div className="weight-input"><input type="number" min={mealDraft.heightUnit==="cm"?100:40} max={mealDraft.heightUnit==="cm"?250:98} value={mealDraft.height||""} onChange={e=>updateMeal({height:+e.target.value||undefined})}/><select value={mealDraft.heightUnit||""} onChange={e=>updateMeal({heightUnit:e.target.value as "in"|"cm"})}><option value="" disabled>Unit</option><option value="in">in</option><option value="cm">cm</option></select></div></label></div>
+            <Choice title="Mobility level" options={["Full mobility","Some limitations","Chair preferred","Bed-based"]} value={mealDraft.mobilityLevel||""} set={mobilityLevel=>updateMeal({mobilityLevel:mobilityLevel as MealPrefs["mobilityLevel"]})}/>
+            {draft.sex==="Woman"&&<Choice title="Pregnancy or postpartum status" options={["Not applicable","Pregnant","Postpartum","Prefer not to say"]} value={mealDraft.pregnancyStatus||""} set={pregnancyStatus=>updateMeal({pregnancyStatus:pregnancyStatus as MealPrefs["pregnancyStatus"]})}/>} 
+            <label className="field-label">Injuries, pain, balance limitations, disability, or movements to avoid</label><textarea rows={3} value={mealDraft.movementsToAvoid||""} onChange={e=>updateMeal({movementsToAvoid:e.target.value})} placeholder="Optional—describe what should be avoided or modified"/>
           </>
         )}
         {step === 4 && (
@@ -1279,6 +1298,9 @@ function Builder({
         )}
         {step === 17 && (
           <div>
+            <div className="rule-picker"><b>Religious or ethical food rules</b><div>{religiousRuleOptions.map(rule=><button type="button" aria-pressed={(mealDraft.religiousRules||[]).includes(rule)} className={(mealDraft.religiousRules||[]).includes(rule)?"selected":""} key={rule} onClick={()=>updateMeal({religiousRules:(mealDraft.religiousRules||[]).includes(rule)?(mealDraft.religiousRules||[]).filter(item=>item!==rule):[...(mealDraft.religiousRules||[]),rule]})}>{rule}</button>)}</div></div>
+            <div className="rule-picker"><b>Medical or ingredient restrictions</b><small>These are filters, not prescriptions. Follow your clinician’s instructions.</small><div>{medicalRestrictionOptions.map(rule=><button type="button" aria-pressed={(mealDraft.medicalRestrictions||[]).includes(rule)} className={(mealDraft.medicalRestrictions||[]).includes(rule)?"selected":""} key={rule} onClick={()=>updateMeal({medicalRestrictions:(mealDraft.medicalRestrictions||[]).includes(rule)?(mealDraft.medicalRestrictions||[]).filter(item=>item!==rule):[...(mealDraft.medicalRestrictions||[]),rule]})}>{rule}</button>)}</div></div>
+            <label className="field-label">Other cultural, ethical, or clinician-provided rule</label><textarea rows={3} value={mealDraft.customDietRule||""} onChange={e=>updateMeal({customDietRule:e.target.value})} placeholder="Describe the exact rule and permitted exceptions"/>
             <label className="field-label">Food allergies or ingredients that are unsafe for you</label>
             <textarea rows={3} value={mealDraft.allergies} onChange={(e) => updateMeal({ allergies: e.target.value })} placeholder="For example: peanuts, shellfish, dairy" />
             <label className="field-label">Health issues or professional nutrition guidance to consider</label>
@@ -1291,6 +1313,9 @@ function Builder({
             <Choice title="Meal style" options={["Balanced & flexible", "High protein", "Plant-forward", "Lower cost", "Quick & easy"]} value={mealDraft.style} set={(style) => updateMeal({ style })} />
             <label className="field-label">Meals per day</label>
             <div className="day-picker">{[2,3,4,5].map((count) => <button key={count} className={mealDraft.mealsPerDay === count ? "selected" : ""} onClick={() => updateMeal({ mealsPerDay: count })}>{count}<small>meals</small></button>)}</div>
+            <Choice title="Meal repetition" options={["Variety first","Some leftovers","Meal prep and repeat"]} value={mealDraft.repeatPreference||"Variety first"} set={repeatPreference=>updateMeal({repeatPreference:repeatPreference as MealPrefs["repeatPreference"]})}/>
+            <label className="field-label">Maximum times the same meal may repeat per week<input type="number" min="1" max="14" value={mealDraft.maxRepeatsPerWeek||2} onChange={e=>updateMeal({maxRepeatsPerWeek:Math.max(1,Math.min(14,+e.target.value||1))})}/></label>
+            <Choice title="Breakfast preference" options={["Breakfast foods","Any food"]} value={mealDraft.breakfastPreference||"Breakfast foods"} set={breakfastPreference=>updateMeal({breakfastPreference:breakfastPreference as MealPrefs["breakfastPreference"]})}/>
             <label className="money-toggle"><input type="checkbox" checked={!!mealDraft.moneySaver} onChange={(e) => updateMeal({ moneySaver: e.target.checked })}/><span><b>Money-saver mode</b><small>Prioritize pantry ingredients, leftovers, frozen proteins, store brands, and budget-friendly swaps.</small></span></label>
             <label className="sweet-treat-choice"><input type="checkbox" checked={!!mealDraft.sweetTreat} onChange={e=>updateMeal({sweetTreat:e.target.checked})}/><span><b>Add a sweet treat to my meal plan</b><small>Include one safe, preference-matched treat when a compatible recipe exists.</small></span></label>
           </div>
@@ -1309,6 +1334,7 @@ function Builder({
             <span className="big-check">✓</span>
             <h2>Your movement and meal Flow is ready</h2>
             <p>Your {generatedPlan.length}-day exercise plan and {mealDraft.mealsPerDay}-meal daily rhythm use the goals, foods, kitchen ingredients, and needs you shared.</p>
+            <section className="unlock-preview"><div><span>NUTRITION PREVIEW</span><b>{mealDraft.dietPattern} · {mealDraft.mealsPerDay} meals per day</b><small>{[...(mealDraft.religiousRules||[]),...(mealDraft.medicalRestrictions||[])].join(" · ")||"No additional dietary rules selected"}</small><p>Example direction: {mealDraft.likes.slice(0,3).join(" + ")||"meals ranked from your approved foods"}. Exact recipes and quantities are checked against restrictions before entering the plan.</p></div><div><span>FITNESS PREVIEW</span><b>{draft.goal}</b><small>{draft.environments.join(" + ")} · {draft.experience} · {mealDraft.mobilityLevel}</small></div><div><span>MEMBERSHIP</span><b>$5 per month</b><small>Unlocks the complete meal plan, recipes, grocery tools, workouts, and progress tracking. You confirm payment before Stripe charges you.</small></div></section>
             {generatedPlan.map((w, i) => <div key={w.title}><span>{["MON", "WED", "FRI", "SAT", "SUN"][i]}</span><b>{w.title}</b><small>{w.duration} min</small></div>)}
           </div>
         )}
@@ -2310,11 +2336,25 @@ const foodGroups = [
 type DietPattern = NonNullable<MealPrefs["dietPattern"]>;
 const dietPatterns:{name:DietPattern;icon:string;description:string}[]=[
   {name:"Omnivore",icon:"◌",description:"A little of everything—the plate has no cliques."},
+  {name:"Flexitarian",icon:"◌",description:"Mostly plants, with flexible room for animal foods."},
   {name:"Carnivore",icon:"◉",description:"Animal foods lead the parade. Vegetables may wave from afar."},
   {name:"Vegetarian",icon:"♧",description:"Plants, eggs, and dairy—no meat invited to dinner."},
+  {name:"Lacto-vegetarian",icon:"♧",description:"Plants and dairy, with meat and eggs off the guest list."},
+  {name:"Ovo-vegetarian",icon:"♧",description:"Plants and eggs team up; dairy and meat sit this one out."},
+  {name:"Lacto-ovo vegetarian",icon:"♧",description:"Plants, dairy, and eggs make a classic trio."},
   {name:"Vegan",icon:"❀",description:"Powered entirely by plants. The beans are feeling important."},
+  {name:"Whole-food plant-based",icon:"❀",description:"Plants take center stage, especially minimally processed ones."},
   {name:"Pescatarian",icon:"≈",description:"Vegetarian-ish, but seafood still has a reservation."},
+  {name:"Mediterranean",icon:"☼",description:"Produce, grains, beans, olive oil, and flexible proteins."},
+  {name:"Paleo",icon:"◒",description:"Whole foods lead, while grains and most dairy step aside."},
+  {name:"Keto",icon:"◇",description:"Very low carbohydrate—with safety and sustainability in view."},
+  {name:"Low-carbohydrate",icon:"◇",description:"Fewer carbs without making the menu a math punishment."},
+  {name:"High-protein",icon:"△",description:"Protein gets priority, but the rest of the plate still matters."},
+  {name:"Balanced",icon:"○",description:"A practical mix of protein, produce, and satisfying carbs."},
+  {name:"Custom",icon:"✎",description:"Your rules, your culture, your kitchen—tell Flow the details."},
 ];
+const religiousRuleOptions=["Halal","Kosher","Hindu vegetarian","No beef","No pork","No alcohol"];
+const medicalRestrictionOptions=["Gluten-free","Dairy-free","Lactose-free","Egg-free","Soy-free","Nut-free","Peanut-free","Shellfish-free","Fish-free","Sesame-free","Low-FODMAP","Low-sodium","Renal restrictions","Diabetes-aware","Texture-modified diet"];
 const animalMeats=new Set(["Chicken","Turkey","Ground beef","Steak","Pork","Ham","Bacon","Chicken thighs","Lean ground turkey","Lamb","Bison","Beef roast","Pork tenderloin"]);
 const seafood=new Set(["Salmon","Tuna","Shrimp","White fish","Cod","Tilapia","Sardines","Crab","Scallops"]);
 const eggsDairy=new Set(["Eggs","Greek yogurt","Milk","Cheddar","Mozzarella","Cream cheese","Cottage cheese","Regular yogurt","Butter","Sour cream","Ice cream","Pudding","Hard-boiled eggs","Cheese sticks","Greek yogurt cups","Cottage cheese cups"]);
@@ -2325,17 +2365,24 @@ const meatSnacks=new Set(["Beef jerky","Turkey bites"]);
 const seafoodSnacks=new Set(["Tuna snack kits","Salmon snack packs"]);
 const veganFlavors=new Set(["Garlic","Barbecue","Teriyaki","Hot sauce","Salsa","Marinara","Soy sauce","Buffalo","Curry","Lemon herb","Sweet & savory","Plain & simple","Chimichurri","Tahini","Gochujang","Miso","Peanut sauce","Vegan ranch","Dairy-free pesto","Coconut curry","Jerk seasoning","Cajun seasoning","Creole seasoning","Adobo","Taco seasoning","Garlic herb","Lemon pepper","Maple mustard"]);
 const foodAllowed=(pattern:DietPattern|undefined,group:string,food:string)=>{
-  if(!pattern||pattern==="Omnivore")return true;
+  if(!pattern||["Omnivore","Flexitarian","Mediterranean","Low-carbohydrate","High-protein","Balanced","Custom"].includes(pattern))return true;
   if(["Cuisines","Textures"].includes(group))return true;
   if(pattern==="Carnivore")return group==="Flavors & sauces"?["Plain & simple","Cajun seasoning","Creole seasoning","Adobo","Garlic herb","Lemon pepper"].includes(food):animalMeats.has(food)||seafood.has(food)||eggsDairy.has(food)||meatSnacks.has(food)||seafoodSnacks.has(food);
-  if(pattern==="Vegan")return !animalMeats.has(food)&&!seafood.has(food)&&!eggsDairy.has(food)&&(group!=="Proteins"||veganProteins.has(food))&&(group!=="Dairy & alternatives"||plantDairy.has(food))&&(group!=="Snacks & treats"||veganSnacks.has(food))&&(group!=="Flavors & sauces"||veganFlavors.has(food));
-  if(pattern==="Vegetarian")return !animalMeats.has(food)&&!seafood.has(food)&&!meatSnacks.has(food)&&!seafoodSnacks.has(food);
+  if(["Vegan","Whole-food plant-based"].includes(pattern))return !animalMeats.has(food)&&!seafood.has(food)&&!eggsDairy.has(food)&&(group!=="Proteins"||veganProteins.has(food))&&(group!=="Dairy & alternatives"||plantDairy.has(food))&&(group!=="Snacks & treats"||veganSnacks.has(food))&&(group!=="Flavors & sauces"||veganFlavors.has(food));
+  if(["Vegetarian","Lacto-ovo vegetarian"].includes(pattern))return !animalMeats.has(food)&&!seafood.has(food)&&!meatSnacks.has(food)&&!seafoodSnacks.has(food);
+  if(pattern==="Lacto-vegetarian")return !animalMeats.has(food)&&!seafood.has(food)&&!meatSnacks.has(food)&&!seafoodSnacks.has(food)&&!/egg/i.test(food);
+  if(pattern==="Ovo-vegetarian")return !animalMeats.has(food)&&!seafood.has(food)&&!meatSnacks.has(food)&&!seafoodSnacks.has(food)&&(!eggsDairy.has(food)||/egg/i.test(food));
+  if(pattern==="Paleo")return !/rice|bread|pasta|oat|quinoa|bean|lentil|chickpea|dairy|milk|cheese|yogurt/i.test(food);
+  if(pattern==="Keto")return !/rice|bread|pasta|oat|quinoa|potato|fruit snack/i.test(food);
   return !animalMeats.has(food)&&!meatSnacks.has(food);
 };
 const compatibleFoods=(pattern:DietPattern)=>new Set(foodGroups.flatMap(group=>group.foods.filter(food=>foodAllowed(pattern,group.name,food))));
-const EatingPatternPicker=({value,set}:{value:DietPattern|undefined;set:(pattern:DietPattern)=>void})=><section className="diet-pattern-picker"><div><span>START HERE</span><h3>How do you like to eat?</h3><p>Choose one so Flow only shows foods that fit. You can change it anytime.</p></div><div>{dietPatterns.map(pattern=><button key={pattern.name} className={value===pattern.name?"selected":""} onClick={()=>set(pattern.name)}><i>{pattern.icon}</i><b>{pattern.name}</b><small>{pattern.description}</small></button>)}</div></section>;
+const EatingPatternPicker=({value,set}:{value:DietPattern|undefined;set:(pattern:DietPattern)=>void})=><section className="diet-pattern-picker"><div><span>START HERE</span><h3>How do you like to eat?</h3><p>Choose one eating style. Religious, ethical, allergy, and clinician-provided rules are selected separately.</p></div><div>{dietPatterns.map(pattern=><button type="button" aria-pressed={value===pattern.name} key={pattern.name} className={value===pattern.name?"selected":""} onClick={()=>set(pattern.name)}><i>{pattern.icon}</i><b>{pattern.name}</b><small>{pattern.description}</small></button>)}</div></section>;
 const defaultMeals: MealPrefs = {
   dietPattern: undefined,
+  religiousRules: [],
+  medicalRestrictions: [],
+  customDietRule: "",
   likes: [],
   dislikes: [],
   extrasLiked: "",
@@ -2362,6 +2409,9 @@ const defaultMeals: MealPrefs = {
   householdMembers: [],
   appliances: [],
   sweetTreat: false,
+  maxRepeatsPerWeek: 2,
+  repeatPreference: "Variety first",
+  breakfastPreference: "Breakfast foods",
 };
 function Meals({
   data,
@@ -2524,7 +2574,9 @@ function Meals({
     setPrefs(current=>({...current,dietPattern,likes:current.likes.filter(food=>allowed.has(food)),dislikes:current.dislikes.filter(food=>allowed.has(food))}));
   };
   const save = () => {
-    setData({ ...data, mealPrefs: prefs });
+    const regenerated={...prefs,mealSchedule:undefined};
+    setPrefs(regenerated);
+    setData({ ...data, mealPrefs: regenerated });
     setMode("plan");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -2576,7 +2628,9 @@ function Meals({
     hasPantry(/ground turkey|ground beef/)&&hasPantry(/rice/)?{title:"Ground Turkey or Beef Rice Bowl",diets:["Omnivore"],required:[hasPantry(/ground turkey/)?"ground turkey":"ground beef","rice"],allergens:[]}:null,
     hasPantry(/chicken/)&&hasPantry(/broccoli|carrot|green beans|spinach|pepper|vegetable/)?{title:"Simple Chicken & Vegetable Plate",diets:["Omnivore"],required:[pantryMatch(/chicken/,"chicken"),pantryMatch(/broccoli|carrot|green beans|spinach|pepper|vegetable/,"vegetables")],allergens:[]}:null,
   ].filter(Boolean) as typeof videoMealOptions;
-  const pantryBy=(pattern:RegExp)=>pantryItems.filter(item=>pattern.test(item.toLowerCase()));
+  // Only actual foods may become meal components. Seasonings remain available
+  // for flavor and grocery subtraction, but never enter protein/produce/starch slots.
+  const pantryBy=(pattern:RegExp)=>pantryFoodItems.filter(item=>pattern.test(item.toLowerCase()));
   const pantryProteins=pantryBy(/chicken|turkey|beef|pork|ham|tuna|salmon|fish|shrimp|egg|tofu|tempeh|seitan|beans|lentil|chickpea/);
   const pantryStarches=pantryBy(/rice|quinoa|couscous|potato|sweet potato/);
   const pantryBreads=pantryBy(/bread|english muffin|bagel|bun/);
@@ -2611,11 +2665,16 @@ function Meals({
   const ketoRecipeTitles=new Set(["USDA Baked Tilapia Fish Fillets"]);
   const likedText=[...prefs.likes,prefs.extrasLiked,...individualNeeds.map(member=>member.likes)].join(" ").toLowerCase();
   const excludesAllergen=(allergen:string)=>exclusionText.includes(allergen)||(allergen==="dairy"||allergen==="milk")&&exclusionText.includes("lactose")||(allergen==="gluten"||allergen==="wheat")&&exclusionText.includes("celiac")||allergen==="fish"&&exclusionText.includes("seafood");
-  const prohibitedForDiet=(ingredients:string[])=>{const text=ingredients.join(" ").toLowerCase();const hasMeat=/\b(chicken|turkey|beef|pork|ham|bacon|lamb|goat|venison|sausage)\b/.test(text);const hasSeafood=/\b(fish|salmon|tuna|shrimp|prawn|cod|tilapia|sardine|crab|scallop|anchovy)\b/.test(text);const hasAnimal=/\b(egg|milk|cream|cheese|butter|yogurt|honey|gelatin)\b/.test(text);if(prefs.dietPattern==="Vegan")return hasMeat||hasSeafood||hasAnimal;if(prefs.dietPattern==="Vegetarian")return hasMeat||hasSeafood;if(prefs.dietPattern==="Pescatarian")return hasMeat;return false};
+  const ingredientText=(ingredients:string[])=>` ${ingredients.join(" ").toLowerCase().replace(/cannen?elli/g,"cannellini").replace(/groundnut|arachis/g,"peanut")} `;
+  const hasAny=(text:string,terms:string[])=>terms.some(term=>new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}s?\\b`,`i`).test(text));
+  const prohibitedForDiet=(ingredients:string[])=>{const text=ingredientText(ingredients),pattern=prefs.dietPattern;const meat=hasAny(text,["chicken","turkey","beef","pork","ham","bacon","lamb","goat","venison","sausage","chorizo"]),seafood=hasAny(text,["fish","salmon","tuna","shrimp","prawn","cod","tilapia","sardine","crab","scallop","anchovy"]),egg=hasAny(text,["egg","mayonnaise"]),dairy=hasAny(text,["milk","cream","cheese","butter","yogurt","whey","casein"]);if(["Vegan","Whole-food plant-based"].includes(pattern||""))return meat||seafood||egg||dairy;if(["Vegetarian","Lacto-ovo vegetarian"].includes(pattern||""))return meat||seafood;if(pattern==="Lacto-vegetarian")return meat||seafood||egg;if(pattern==="Ovo-vegetarian")return meat||seafood||dairy;if(pattern==="Pescatarian")return meat;if(pattern==="Carnivore")return !hasAny(text,["chicken","turkey","beef","pork","ham","bacon","lamb","fish","salmon","tuna","shrimp","egg","milk","cheese","yogurt"]);return false};
+  const rulesText=[...(prefs.religiousRules||[]),...(prefs.medicalRestrictions||[]),prefs.customDietRule||"",prefs.allergies,prefs.extrasDisliked,...(prefs.householdMembers||[]).flatMap(member=>[member.allergies,member.dislikes])].join(" ").toLowerCase();
+  const violatesRules=(ingredients:string[])=>{const text=ingredientText(ingredients);const banned:string[]=[];if(/no pork|halal|kosher/.test(rulesText))banned.push("pork","ham","bacon","pepperoni","prosciutto","lard","pork chorizo");if(/no beef|hindu/.test(rulesText))banned.push("beef","veal","beef chorizo");if(/no alcohol|halal/.test(rulesText))banned.push("wine","beer","bourbon","rum","vodka","cooking wine");if(/gluten/.test(rulesText))banned.push("wheat","barley","rye","flour","bread","pasta","soy sauce");if(/dairy|lactose/.test(rulesText))banned.push("milk","cream","cheese","butter","yogurt","whey","casein");if(/egg/.test(rulesText))banned.push("egg","mayonnaise");if(/soy/.test(rulesText))banned.push("soy","tofu","tempeh","edamame","miso","soy sauce");if(/peanut/.test(rulesText))banned.push("peanut","groundnut");if(/nut-free|nut allergy|tree nut/.test(rulesText))banned.push("almond","cashew","walnut","pecan","pistachio","hazelnut","macadamia");if(/shellfish/.test(rulesText))banned.push("shrimp","prawn","crab","lobster","scallop","clam","mussel","oyster");if(/fish-free|fish allergy/.test(rulesText))banned.push("fish","salmon","tuna","cod","tilapia","sardine","anchovy");if(/sesame/.test(rulesText))banned.push("sesame","tahini");return hasAny(text,banned)};
+  const catalogDiet=(pattern:DietPattern|undefined)=>["Vegan","Whole-food plant-based"].includes(pattern||"")?"Vegan":["Vegetarian","Lacto-vegetarian","Ovo-vegetarian","Lacto-ovo vegetarian"].includes(pattern||"")?"Vegetarian":pattern==="Pescatarian"?"Pescatarian":pattern==="Carnivore"?"Carnivore":"Omnivore";
   const ketoCompatible=(option:{title:string;required:string[]})=>ketoRecipeTitles.has(option.title)||!option.required.some(item=>/bread|flour|rice|pasta|noodle|potato|oat|quinoa|tortilla|sugar|syrup|beans|lentil|cornmeal/i.test(item));
   const matchScore=(option:(typeof allVideoMealOptions)[number])=>option.required.filter(item=>pantryText.includes(item.toLowerCase())||likedText.includes(item.toLowerCase())).length;
   const applianceCompatible=(option:(typeof allVideoMealOptions)[number])=>{if(!selectedAppliances.length)return true;const title=option.title.toLowerCase();if(/baked|oven/.test(title))return selectedAppliances.includes("Oven")||selectedAppliances.includes("Toaster oven")||selectedAppliances.includes("Ninja Foodi");if(/ninja creami/.test(title))return selectedAppliances.includes("Ninja Creami");if(/instant pot|pressure cooker/.test(title))return selectedAppliances.includes("Instant Pot / pressure cooker")||selectedAppliances.includes("Ninja Foodi");return true};
-  const compatibleVideoMeals=allVideoMealOptions.filter(option=>option.diets.includes(prefs.dietPattern||"Omnivore")&&!prohibitedForDiet(option.required)&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(prefs.macroApproach!=="keto"||ketoCompatible(option))&&applianceCompatible(option)).sort((a,b)=>matchScore(b)-matchScore(a));
+  const compatibleVideoMeals=allVideoMealOptions.filter(option=>option.diets.includes(catalogDiet(prefs.dietPattern))&&!prohibitedForDiet(option.required)&&!violatesRules(option.required)&&!option.required.some(item=>exclusionText.includes(item.toLowerCase()))&&!option.allergens.some(excludesAllergen)&&(!["keto","Keto"].includes(String(prefs.macroApproach||prefs.dietPattern))||ketoCompatible(option))&&applianceCompatible(option)).sort((a,b)=>matchScore(b)-matchScore(a));
   const pantryExactVideoMeals=compatibleVideoMeals.filter(option=>option.required.every(item=>pantryText.includes(item.toLowerCase())||pantryItems.some(p=>item.toLowerCase().includes(p.toLowerCase()))));
   const selectedVideoMeals=prefs.pantryOnly!==false&&pantryItems.length?pantryExactVideoMeals:compatibleVideoMeals;
   const safeRecipeSearchResults=recipeSearchResults.filter(recipe=>compatibleVideoMeals.some(option=>option.title.toLowerCase()===recipe.title.toLowerCase()));
@@ -2628,12 +2687,13 @@ function Meals({
   const mainRecipeTitles=recipeTitles.filter(title=>!sweetTreatTitles.includes(title));
   const planSeed=planVersion+1+recipeTitles.reduce((sum,title)=>sum+[...title].reduce((value,char)=>value+char.charCodeAt(0),0),0);
   const endlessDeck=seededShuffle(mainRecipeTitles.length?mainRecipeTitles:recipeTitles,planSeed);
-  const generatedDays=Array.from({length:7},(_,day)=>{const deck=seededShuffle(endlessDeck,planSeed+(day+1)*7919);const meals=Array.from({length:mealSlots},(_,slot)=>{if(slot===0&&scheduledSimpleMeals.length)return scheduledSimpleMeals[(day+planVersion)%scheduledSimpleMeals.length];return deck.length?deck[(slot+day*mealSlots+planVersion)%deck.length]:""}).filter(Boolean);if(prefs.sweetTreat&&sweetTreatTitles.length)meals.push(sweetTreatTitles[(day+planVersion)%sweetTreatTitles.length]);return meals});
+  const generatedCounts=new Map<string,number>(),repeatCap=prefs.repeatPreference==="Meal prep and repeat"?Infinity:Math.max(1,prefs.maxRepeatsPerWeek||2);
+  const generatedDays=Array.from({length:7},(_,day)=>{const deck=seededShuffle(endlessDeck,planSeed+(day+1)*7919);const meals=Array.from({length:mealSlots},(_,slot)=>{const preferred=slot===0&&scheduledSimpleMeals.length?scheduledSimpleMeals[(day+planVersion)%scheduledSimpleMeals.length]:undefined;const candidates=[preferred,...deck].filter(Boolean) as string[];const meal=candidates.find(title=>(generatedCounts.get(title)||0)<repeatCap)||((prefs.repeatPreference==="Meal prep and repeat"&&candidates[0])||"");if(meal)generatedCounts.set(meal,(generatedCounts.get(meal)||0)+1);return meal}).filter(Boolean);if(prefs.sweetTreat&&sweetTreatTitles.length){const treat=sweetTreatTitles.find(title=>(generatedCounts.get(title)||0)<repeatCap);if(treat){meals.push(treat);generatedCounts.set(treat,(generatedCounts.get(treat)||0)+1)}}return meals});
   const days=prefs.mealSchedule?.length===7?prefs.mealSchedule:generatedDays;
   const addSearchedRecipe=(recipe:LiveVideoRecipe)=>{const schedule=days.map(meals=>[...meals]);while(schedule.length<7)schedule.push([]);schedule[selectedMealDay]=[...schedule[selectedMealDay]];schedule[selectedMealDay][0]=recipe.title;const next={...prefs,pantryOnly:false,mealSchedule:schedule,addedRecipes:[...(prefs.addedRecipes||[]).filter(item=>item.id!==recipe.id),recipe]};setPrefs(next);setData({...data,mealPrefs:next});setRequestedRecipeTitle(recipe.title);setShowGrocery(true)};
   const swapMeal=(day:number,slot:number)=>{const current=days[day]?.[slot],alternatives=selectedVideoMeals.map(item=>item.title).filter(title=>title!==current);if(!alternatives.length){setRecipeSearchMessage("No compatible swap is available without breaking your current restrictions. Adjust a preference or load more recipes.");return}const schedule=days.map(meals=>[...meals]);schedule[day][slot]=alternatives[(planVersion+day+slot)%alternatives.length];const next={...prefs,mealSchedule:schedule};setPrefs(next);setData({...data,mealPrefs:next})};
   const weeklySlots=(mealSlots+(prefs.sweetTreat&&sweetTreatTitles.length?1:0))*7;
-  const possibilityLabel=recipeTitles.length>1?`${recipeTitles.length.toLocaleString()}^${weeklySlots} possible schedules`:recipeTitles.length===1?"1 exact pantry recipe—variation needs groceries":"Waiting for safe matches";
+  const possibilityLabel=recipeTitles.length>1?`${recipeTitles.length.toLocaleString()} compatible recipes available for varied weekly plans`:recipeTitles.length===1?"1 compatible pantry recipe—variation needs groceries":"Waiting for safe matches";
   const flavorPantry:Record<string,string[]>={
     "Southern & soul-food inspired":["smoked paprika","garlic powder","onion powder","dried thyme"],
     "Mexican inspired":["chili powder","ground cumin","dried oregano","lime"],
@@ -2976,8 +3036,10 @@ function Meals({
       "Add the remaining ingredients one at a time, stirring between additions so everything cooks evenly.",
       "Cook until tender, browned, and safely done. Remove from heat and rest 2 minutes before serving.",
     ];
-    const proteinEstimate=prefs.macroApproach==="high-protein"?35:ingredients.some(item=>/chicken|turkey|beef|pork|lamb|bison|fish|salmon|tuna|shrimp|cod|tilapia|sardine|crab|scallop|egg|tofu|tempeh|seitan|edamame|tvp|soy curl|yogurt|beans|lentil|chickpea/i.test(item))?26:14;
-    const caloriesEstimate=ingredients.length<=1?260:prefs.macroApproach==="keto"?430:390;
+    // No nutrient number is published for an algorithmic pantry combination
+    // until quantities have been resolved against a reliable nutrient source.
+    const proteinEstimate=0;
+    const caloriesEstimate=0;
     return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor,servings:1,imageUrl:"",videoUrl:"",verifiedVideo:false as const,sourceLabel:"",sourceUrl:""};
   };
   const activeRecipeDetails=activeRecipe?recipeFor(activeRecipe.meal):null;
@@ -3180,6 +3242,9 @@ function Meals({
                 <span>♡</span>
                 <div>
                   <h3>Health, allergies & dietary needs</h3>
+                  <div className="rule-picker"><b>Religious or ethical food rules</b><small>Select every rule that applies independently of your eating style.</small><div>{religiousRuleOptions.map(rule=><button type="button" aria-pressed={(prefs.religiousRules||[]).includes(rule)} className={(prefs.religiousRules||[]).includes(rule)?"selected":""} key={rule} onClick={()=>setPrefs({...prefs,religiousRules:(prefs.religiousRules||[]).includes(rule)?(prefs.religiousRules||[]).filter(item=>item!==rule):[...(prefs.religiousRules||[]),rule]})}>{rule}</button>)}</div></div>
+                  <div className="rule-picker"><b>Medical or ingredient restrictions</b><small>These filter recipes but are not prescriptions. Follow your clinician’s individualized instructions.</small><div>{medicalRestrictionOptions.map(rule=><button type="button" aria-pressed={(prefs.medicalRestrictions||[]).includes(rule)} className={(prefs.medicalRestrictions||[]).includes(rule)?"selected":""} key={rule} onClick={()=>setPrefs({...prefs,medicalRestrictions:(prefs.medicalRestrictions||[]).includes(rule)?(prefs.medicalRestrictions||[]).filter(item=>item!==rule):[...(prefs.medicalRestrictions||[]),rule]})}>{rule}</button>)}</div></div>
+                  <label><b>Other cultural, ethical, or clinician-provided rule</b><textarea rows={3} value={prefs.customDietRule||""} onChange={e=>setPrefs({...prefs,customDietRule:e.target.value})} placeholder="Describe the exact rule and any permitted exceptions."/></label>
                   <p>
                     Share only what you’re comfortable with. Flow uses this to
                     avoid unsuitable suggestions—not to diagnose or treat.
@@ -3278,13 +3343,13 @@ function Meals({
                 <b>Your care notes are active</b>
                 <small>
                   {prefs.allergies && `Avoiding: ${prefs.allergies}. `}
-                  {prefs.health && `Considering: ${prefs.health}.`} Please
+                  {prefs.health && `Considering: ${prefs.health.trim().replace(/[.?!]+$/,'')}.`} Please
                   confirm medical nutrition choices with your care professional.
                 </small>
               </p>
             </div>
           )}
-          {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow matched your ${prefs.pantry.split(",").slice(0,4).join(", ")} to exact-video recipes without quietly adding unlisted ingredients.`:"Flow matches your idea to a verified recipe only when the dish and video agree."}</p><div><b>Healthier, still delicious</b><small>Flow keeps each verified recipe intact so its ingredients still match the demonstration. Use the grocery-list version when an exact recipe needs something you do not have.</small></div><div><b>Exact means exact</b><small>Every meal on this calendar has its own full cooking video, measured ingredients, food-safety guidance, and matching step-by-step method.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Open the full recipe before seasoning: Flow follows the demonstrated measurements so the finished dish still tastes and cooks like the video.</small></div>}</section>}
+          {(prefs.pantry||prefs.mealIdeas)&&<section className="pantry-results"><span>GRANDMA FLOW’S KITCHEN NOTE</span><h3>Let’s work with what you’ve got</h3><p>{prefs.pantry?`Flow prioritizes the foods you confirmed without treating seasonings as meal components.`:"Flow uses your idea only when a compatible recipe or sensible complete meal can support it."}</p><div><b>Recipe integrity first</b><small>Verified recipes keep their source ingredients and method together. Pantry-built meals are labeled as FlowHF kitchen recipes, not verified videos.</small></div><div><b>Video labels mean something</b><small>A video is shown only when the exact displayed recipe has a matching source video. Written recipes remain clearly labeled.</small></div>{prefs.learnSpices&&<div className="recipe-card"><b>Grandma Flow’s flavor lesson</b><small>Seasonings stay in the flavor layer—not the protein, vegetable, or starch slot—and recipes provide measured guidance when available.</small></div>}</section>}
           {allSimplePantryOptions.length>0&&<section className="basic-pantry-combos"><span>ALL SIMPLE MEALS FROM WHAT YOU HAVE</span><h3>{allSimplePantryOptions.length} sensible combinations ready for your plan</h3><div>{allSimplePantryOptions.map(option=><article key={option.title}><b>{option.title}</b><small>{option.required.join(" + ")}</small></article>)}</div><p>Every combination is eligible for the calendar and opens as a complete recipe. Flow combines familiar meal partners—not random ingredients—and never quietly treats missing food as pantry inventory.</p></section>}
           {pantryItems.length>0&&<section className="pantry-priority"><div><span>{prefs.pantryOnly!==false?"PANTRY-ONLY PLAN":"EXPANDED PLAN"}</span><h3>{prefs.pantryOnly!==false?"Exact recipes from only what you listed":"Additional ingredients included"}</h3><p>{prefs.pantryOnly!==false?`Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`:`This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}</p></div><div className="pantry-plan-actions">{prefs.pantryOnly===false&&<button onClick={()=>{const next={...prefs,pantryOnly:true};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(false)}}>Use only what I have</button>}<button className={prefs.pantryOnly!==false?"primary":""} onClick={()=>{if(prefs.pantryOnly!==false){const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}else setPlanVersion(v=>v+1)}}>{prefs.pantryOnly!==false?"Make a plan with new ingredients + grocery list":"Make a different expanded plan"}</button>{prefs.pantryOnly!==false&&<button onClick={()=>setPlanVersion(v=>v+1)}>Create different pantry meals</button>}</div></section>}
           {prefs.pantryOnly!==false&&pantryItems.length>0&&selectedVideoMeals.length===1&&<section className="repeat-meal-notice"><span>ONE COMPLETE MATCH</span><h3>Repeating this meal on purpose</h3><p>{selectedVideoMeals[0].title} is currently the only complete recipe that uses only your listed kitchen ingredients while respecting every restriction. Flow repeats it rather than inventing missing groceries.</p><button className="primary" onClick={()=>{const next={...prefs,pantryOnly:false};setPrefs(next);setData({...data,mealPrefs:next});setShowGrocery(true)}}>Add variety + build my grocery list</button></section>}
@@ -3325,7 +3390,7 @@ function Meals({
                         </span>
                         <b>{meal}</b>{recipeCatalog[meal.toLowerCase()]?.videoId?<em className="meal-video-badge">▶ Exact cooking video</em>:cardRecipe.imageUrl?<em className="meal-visual-badge">● Exact recipe photo</em>:<em className="meal-visual-badge">✓ Step-by-step recipe</em>}
                         <small>{cardRecipe.prepMinutes>0?`${cardRecipe.prepMinutes} min prep`:"prep time unavailable"} · {cardRecipe.cookMinutes>0?`${cardRecipe.cookMinutes} min cook`:"cook time unavailable"} · {cardRecipe.proteinEstimate>0?`${cardRecipe.proteinEstimate}g protein`:"nutrition unavailable"}</small>
-                        <div className="meal-actions"><button className="open-full-recipe" onClick={()=>{setActiveRecipe({meal,day,slot:j,dateLabel:dateLabel(date,true)});setRecipeGuideStep(0);setRecipeGuidePlaying(false)}}>Full recipe &amp; video →</button>{selectedVideoMeals.length>1?<button className="swap-meal-button" aria-label={`Swap only ${meal}`} onClick={()=>swapMeal(day,j)}>↻ <span>Swap only this meal</span></button>:<span className="repeat-meal-chip">No safe swap</span>}</div>
+                        <div className="meal-actions"><button className="open-full-recipe" onClick={()=>{setActiveRecipe({meal,day,slot:j,dateLabel:dateLabel(date,true)});setRecipeGuideStep(0);setRecipeGuidePlaying(false)}}>{recipeCatalog[meal.toLowerCase()]?.videoId?"Full recipe & video →":"View full recipe →"}</button>{selectedVideoMeals.length>1?<button className="swap-meal-button" aria-label={`Swap only ${meal}`} onClick={()=>swapMeal(day,j)}>↻ <span>Swap only this meal</span></button>:<span className="repeat-meal-chip">No safe swap</span>}</div>
                       </div>
                     })}
                 </div>
