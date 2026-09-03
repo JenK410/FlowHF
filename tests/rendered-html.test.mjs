@@ -53,6 +53,9 @@ test("contains regression guards for persistence, workout completion and grocery
   assert.match(page, /No estimated measurements are shown/);
   assert.match(page, /if\(!isOwnerProfile\(value\)\)return null/);
   assert.match(page, /pantryBy=\(pattern:RegExp\)=>pantryFoodItems\.filter/);
+  assert.match(page, /legacyPantryItems\.filter\(item=>!isSeasoningIngredient\(item\)\)/);
+  assert.match(page, /savedScheduleValid/);
+  assert.match(page, /seasoningUsedAsMealComponent/);
   assert.match(page, /const proteinEstimate=0/);
   assert.match(page, /violatesRules/);
   assert.match(page, /Whole-food plant-based/);

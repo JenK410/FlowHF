@@ -2580,8 +2580,11 @@ function Meals({
     setMode("plan");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const pantryFoodItems = (prefs.pantry || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
-  const pantrySeasoningItems = (prefs.seasonings || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
+  const legacyPantryItems = (prefs.pantry || "").split(/,|\n/).map(x => x.trim()).filter(Boolean);
+  // Older profiles saved everything in one field. Partition those values at
+  // read time so a saved spice cannot re-enter the meal-combination engine.
+  const pantryFoodItems = legacyPantryItems.filter(item=>!isSeasoningIngredient(item));
+  const pantrySeasoningItems = [...new Set([...legacyPantryItems.filter(isSeasoningIngredient),...(prefs.seasonings || "").split(/,|\n/).map(x => x.trim()).filter(Boolean)])];
   const pantryItems = [...pantryFoodItems, ...pantrySeasoningItems];
   const weightKg = prefs.weight
     ? prefs.weightUnit === "kg"
@@ -2689,7 +2692,11 @@ function Meals({
   const endlessDeck=seededShuffle(mainRecipeTitles.length?mainRecipeTitles:recipeTitles,planSeed);
   const generatedCounts=new Map<string,number>(),repeatCap=prefs.repeatPreference==="Meal prep and repeat"?Infinity:Math.max(1,prefs.maxRepeatsPerWeek||2);
   const generatedDays=Array.from({length:7},(_,day)=>{const deck=seededShuffle(endlessDeck,planSeed+(day+1)*7919);const meals=Array.from({length:mealSlots},(_,slot)=>{const preferred=slot===0&&scheduledSimpleMeals.length?scheduledSimpleMeals[(day+planVersion)%scheduledSimpleMeals.length]:undefined;const candidates=[preferred,...deck].filter(Boolean) as string[];const meal=candidates.find(title=>(generatedCounts.get(title)||0)<repeatCap)||((prefs.repeatPreference==="Meal prep and repeat"&&candidates[0])||"");if(meal)generatedCounts.set(meal,(generatedCounts.get(meal)||0)+1);return meal}).filter(Boolean);if(prefs.sweetTreat&&sweetTreatTitles.length){const treat=sweetTreatTitles.find(title=>(generatedCounts.get(title)||0)<repeatCap);if(treat){meals.push(treat);generatedCounts.set(treat,(generatedCounts.get(treat)||0)+1)}}return meals});
-  const days=prefs.mealSchedule?.length===7?prefs.mealSchedule:generatedDays;
+  const compatibleTitleSet=new Set(selectedVideoMeals.map(meal=>meal.title.toLowerCase()));
+  const seasoningUsedAsMealComponent=(title:string)=>/\s(?:&|and|with|plus)\s/i.test(title)&&/(?:Plate|Bowl)$/i.test(title)&&title.split(/\s+(?:&|and|with|plus)\s+|\s+Plate$|\s+Bowl$/i).some(part=>isSeasoningIngredient(part));
+  const savedScheduleValid=prefs.mealSchedule?.length===7&&prefs.mealSchedule.flat().filter(Boolean).every(title=>compatibleTitleSet.has(title.toLowerCase())&&!seasoningUsedAsMealComponent(title));
+  const days=savedScheduleValid?prefs.mealSchedule!:generatedDays;
+  useEffect(()=>{if(prefs.mealSchedule?.length&&!savedScheduleValid)setPrefs(current=>({...current,mealSchedule:undefined,pantry:pantryFoodItems.join(", "),seasonings:pantrySeasoningItems.join(", ")}))},[savedScheduleValid]);
   const addSearchedRecipe=(recipe:LiveVideoRecipe)=>{const schedule=days.map(meals=>[...meals]);while(schedule.length<7)schedule.push([]);schedule[selectedMealDay]=[...schedule[selectedMealDay]];schedule[selectedMealDay][0]=recipe.title;const next={...prefs,pantryOnly:false,mealSchedule:schedule,addedRecipes:[...(prefs.addedRecipes||[]).filter(item=>item.id!==recipe.id),recipe]};setPrefs(next);setData({...data,mealPrefs:next});setRequestedRecipeTitle(recipe.title);setShowGrocery(true)};
   const swapMeal=(day:number,slot:number)=>{const current=days[day]?.[slot],alternatives=selectedVideoMeals.map(item=>item.title).filter(title=>title!==current);if(!alternatives.length){setRecipeSearchMessage("No compatible swap is available without breaking your current restrictions. Adjust a preference or load more recipes.");return}const schedule=days.map(meals=>[...meals]);schedule[day][slot]=alternatives[(planVersion+day+slot)%alternatives.length];const next={...prefs,mealSchedule:schedule};setPrefs(next);setData({...data,mealPrefs:next})};
   const weeklySlots=(mealSlots+(prefs.sweetTreat&&sweetTreatTitles.length?1:0))*7;
