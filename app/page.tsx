@@ -453,7 +453,11 @@ function generateVisualPlan(draft: Saved): Workout[] {
   }));
 }
 
+const isOwnerProfile=(value:Saved)=>value.accountEmail?.trim().toLowerCase()==="jenniferkolar410@gmail.com";
 function explicitAsymmetry(value:Saved):{side:"Left"|"Right";source:string}|null{
+  // Uneven side programming is a private owner accommodation, not a public
+  // FlowHF mode or recommendation feature.
+  if(!isOwnerProfile(value))return null;
   if(value.asymmetryEnabled===false)return null;
   const source=[value.goal,value.bodyReviewNotes].filter(Boolean).join(" ").trim();
   const pattern=/(left|right)[^.!?]{0,60}(weaker|weakness|smaller|muscle loss|lost muscle|atrophy|asymmetr|imbalance)|(weaker|weakness|smaller|muscle loss|lost muscle|atrophy|asymmetr|imbalance)[^.!?]{0,60}(left|right)/i;
@@ -980,7 +984,7 @@ function Home({ data, go }: { data: Saved; go: (s: Screen) => void }) {
             </div>
           </div>
           <div className="progress-feature"><span>↗</span><p><b>{stats.completed?`${stats.completed} completed`:"No data yet"}</b><strong>Workout progress</strong><small>{stats.completed?`${stats.minutes} actual active minutes recorded`:"Complete a workout to establish your baseline."}</small></p></div>
-          <div className="balance"><strong>{explicitAsymmetry(data)?"Balance will appear after side-specific sets are recorded":"No asymmetry selected"}<small> No fabricated measurements are shown.</small></strong></div>
+          {isOwnerProfile(data)&&<div className="balance"><strong>{explicitAsymmetry(data)?"Balance will appear after your side-specific sets are recorded":"No side adjustment selected"}<small> No estimated measurements are shown.</small></strong></div>}
         </section>
       </div>
       <section className="home-meal">
@@ -1114,8 +1118,7 @@ function Builder({
               rows={5}
             />
             <p className="helper">
-              Try: “I want to rebuild my right hip, strengthen my core, and feel
-              more balanced.”
+              Try: “I want to strengthen my core, improve my posture, and feel more energetic.”
             </p>
             <div className="notice">
               ✦{" "}
@@ -1133,7 +1136,7 @@ function Builder({
               {bodyMedia.length>0&&<div className="body-media-grid">{bodyMedia.map((m,i)=><div key={m.url}>{m.type.startsWith("video")?<video src={m.url} controls playsInline/>:<img src={m.url} alt={`Body goal reference ${i+1}`}/>}<button aria-label={`Remove ${m.name}`} onClick={()=>setBodyMedia(x=>x.filter((_,n)=>n!==i))}>×</button></div>)}</div>}
               <b className="area-label">Which areas would you like to work on?</b>
               <div className="body-area-chips">{["Shoulders","Upper back","Lower back","Chest","Arms","Waist/Core","Hips/Glutes","Thighs","Knees","Calves","Posture","Balance"].map(area=><button key={area} className={(draft.bodyAreas||[]).includes(area)?"selected":""} onClick={()=>setDraft({...draft,bodyAreas:(draft.bodyAreas||[]).includes(area)?(draft.bodyAreas||[]).filter(x=>x!==area):[...(draft.bodyAreas||[]),area]})}>{area}</button>)}</div>
-              <label className="field-label">What change would feel meaningful?</label><textarea rows={3} placeholder="For example: build my right hip, improve posture, feel more balanced…" value={draft.bodyReviewNotes||""} onChange={e=>setDraft({...draft,bodyReviewNotes:e.target.value})}/>
+              <label className="field-label">What change would feel meaningful?</label><textarea rows={3} placeholder="For example: improve posture, build strength, feel more balanced…" value={draft.bodyReviewNotes||""} onChange={e=>setDraft({...draft,bodyReviewNotes:e.target.value})}/>
               <p className="body-safety">Flow uses your selected goals to personalize fitness guidance. It does not diagnose conditions or judge your appearance. New weakness, numbness, severe pain, or rapid unexplained one-sided muscle loss should be professionally evaluated.</p>
             </section>
           </>
@@ -1441,7 +1444,7 @@ function Plan({ data, setData, go }: { data: Saved; setData:(data:Saved)=>void; 
           <b>Foundation & connection</b>
           <small>Weeks 1–2 · Build control before intensity</small>
         </div>
-        {asymmetry?<div><span>ASYMMETRY MODE · FROM YOUR ANSWER</span><b>{asymmetry.side} side receives one modest extra set</b><small>“{asymmetry.source}”</small><button onClick={()=>setData({...data,asymmetryEnabled:false,plan:generateVisualPlan({...data,asymmetryEnabled:false})})}>Disable asymmetry mode</button></div>:<div><span>EVEN-SIDE PROGRAMMING</span><b>No asymmetry reported</b><small>Both sides receive equal volume unless you explicitly change this.</small></div>}
+        {asymmetry?<div><span>YOUR PRIVATE SIDE ADJUSTMENT</span><b>{asymmetry.side} side receives one modest extra set</b><small>“{asymmetry.source}”</small><button onClick={()=>setData({...data,asymmetryEnabled:false,plan:generateVisualPlan({...data,asymmetryEnabled:false})})}>Disable side adjustment</button></div>:<div><span>PERSONALIZED PROGRAMMING</span><b>Built from your selected goals</b><small>Exercise volume follows your activity level, experience, environment, and preferences.</small></div>}
         <button onClick={() => go("builder")}>Edit preferences</button>
       </div>
       <button className="build-own-workout" onClick={()=>go("custom-workout")}>＋ Build my own workout</button>
@@ -1945,10 +1948,10 @@ function Progress({
         </section>
       </div>
       {(data.runs||[]).length>0&&<section className="panel run-history"><div><span>OUTDOOR ACTIVITY HISTORY</span><h3>Your outdoor flow</h3><p>GPS-tracked runs, jogs, walks, and bike rides saved to this profile.</p></div><div>{[...(data.runs||[])].reverse().slice(0,6).map(run=>{const miles=run.distanceMeters/1609.344;return <article key={run.id}><div><b>{run.activity||"Run"} · {new Date(run.date).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b><small>{format(run.durationSeconds)}</small></div><strong>{miles.toFixed(2)} mi</strong><span>{(run.averageSpeedMps*2.236936).toFixed(1)} mph avg · {run.route?.length||0} map points</span></article>})}</div></section>}
-      <section className="panel balance-detail">
+      {isOwnerProfile(data)&&<section className="panel balance-detail">
         <div>
-          <h3>Left / right balance</h3>
-          <p>{explicitAsymmetry(data)?"Calculated only from recorded side-specific repetitions.":"No asymmetry goal is enabled."}</p>
+          <h3>Your side-specific progress</h3>
+          <p>{explicitAsymmetry(data)?"Calculated only from your recorded side-specific repetitions.":"No private side adjustment is enabled."}</p>
         </div>
         <div>
           {sideTotals.left>0&&sideTotals.right>0?<><span>
@@ -1967,7 +1970,7 @@ function Progress({
           </span>
           </>:<p>No comparable left/right performance data yet.</p>}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }
