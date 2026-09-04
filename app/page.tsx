@@ -2686,15 +2686,23 @@ function Meals({
   const mealSlots=Math.min(5,Math.max(3,prefs.mealsPerDay||3));
   const seededShuffle=(items:string[],seed:number)=>{const copy=[...items];let state=(seed||1)>>>0;const random=()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296};for(let index=copy.length-1;index>0;index--){const swap=Math.floor(random()*(index+1));[copy[index],copy[swap]]=[copy[swap],copy[index]]}return copy};
   const recipeTitles=selectedVideoMeals.map(item=>item.title);
+  const mealPeriod=(title:string):"breakfast"|"lunch"|"dinner"|"snack"|"flex"=>{
+    if(/breakfast|pancake|waffle|oat|omelet|egg|yogurt|smoothie|muffin|bagel|toast|cereal|frittata|hash|fruit bowl/i.test(title))return"breakfast";
+    if(/snack|bite|popcorn|trail mix|protein bar|fruit cup|energy bite|dip|carrot fries|frozen yogurt|dessert|treat/i.test(title))return"snack";
+    if(/sandwich|wrap|pinwheel|salad|tostada|quesadilla|lettuce wrap|lunch/i.test(title))return"lunch";
+    if(/dinner|baked|roast|meatloaf|pasta|mac & cheese|fish fillet|chicken|turkey|beef|pork|salmon|tilapia|rice bowl|skillet|soup|stew/i.test(title))return"dinner";
+    return"flex";
+  };
+  const fitsMealSlot=(title:string,slot:number)=>{const period=mealPeriod(title);if(slot===0)return period==="breakfast"||(prefs.breakfastPreference==="Any food"&&period!=="snack");if(slot===1)return period==="lunch"||period==="flex";if(slot===2)return period==="dinner"||period==="flex";return period==="snack"||period==="flex"};
   const sweetTreatTitles=recipeTitles.filter(title=>/creami|frozen yogurt|berry|berries|fruit|pear|pancake|oatmeal|yogurt|smoothie|dessert|treat/i.test(title));
   const mainRecipeTitles=recipeTitles.filter(title=>!sweetTreatTitles.includes(title));
   const planSeed=planVersion+1+recipeTitles.reduce((sum,title)=>sum+[...title].reduce((value,char)=>value+char.charCodeAt(0),0),0);
   const endlessDeck=seededShuffle(mainRecipeTitles.length?mainRecipeTitles:recipeTitles,planSeed);
   const generatedCounts=new Map<string,number>(),repeatCap=prefs.repeatPreference==="Meal prep and repeat"?Infinity:Math.max(1,prefs.maxRepeatsPerWeek||2);
-  const generatedDays=Array.from({length:7},(_,day)=>{const deck=seededShuffle(endlessDeck,planSeed+(day+1)*7919);const meals=Array.from({length:mealSlots},(_,slot)=>{const preferred=slot===0&&scheduledSimpleMeals.length?scheduledSimpleMeals[(day+planVersion)%scheduledSimpleMeals.length]:undefined;const candidates=[preferred,...deck].filter(Boolean) as string[];const meal=candidates.find(title=>(generatedCounts.get(title)||0)<repeatCap)||((prefs.repeatPreference==="Meal prep and repeat"&&candidates[0])||"");if(meal)generatedCounts.set(meal,(generatedCounts.get(meal)||0)+1);return meal}).filter(Boolean);if(prefs.sweetTreat&&sweetTreatTitles.length){const treat=sweetTreatTitles.find(title=>(generatedCounts.get(title)||0)<repeatCap);if(treat){meals.push(treat);generatedCounts.set(treat,(generatedCounts.get(treat)||0)+1)}}return meals});
+  const generatedDays=Array.from({length:7},(_,day)=>{const deck=seededShuffle(endlessDeck,planSeed+(day+1)*7919);const meals=Array.from({length:mealSlots},(_,slot)=>{const preferred=slot===0&&scheduledSimpleMeals.length?scheduledSimpleMeals[(day+planVersion)%scheduledSimpleMeals.length]:undefined;const candidates=([preferred,...deck].filter(Boolean) as string[]).filter(title=>fitsMealSlot(title,slot));const meal=candidates.find(title=>(generatedCounts.get(title)||0)<repeatCap)||((prefs.repeatPreference==="Meal prep and repeat"&&candidates[0])||"");if(meal)generatedCounts.set(meal,(generatedCounts.get(meal)||0)+1);return meal}).filter(Boolean);if(prefs.sweetTreat&&sweetTreatTitles.length){const treat=sweetTreatTitles.find(title=>(generatedCounts.get(title)||0)<repeatCap);if(treat){meals.push(treat);generatedCounts.set(treat,(generatedCounts.get(treat)||0)+1)}}return meals});
   const compatibleTitleSet=new Set(selectedVideoMeals.map(meal=>meal.title.toLowerCase()));
   const seasoningUsedAsMealComponent=(title:string)=>/\s(?:&|and|with|plus)\s/i.test(title)&&/(?:Plate|Bowl)$/i.test(title)&&title.split(/\s+(?:&|and|with|plus)\s+|\s+Plate$|\s+Bowl$/i).some(part=>isSeasoningIngredient(part));
-  const savedScheduleValid=prefs.mealSchedule?.length===7&&prefs.mealSchedule.flat().filter(Boolean).every(title=>compatibleTitleSet.has(title.toLowerCase())&&!seasoningUsedAsMealComponent(title));
+  const savedScheduleValid=prefs.mealSchedule?.length===7&&prefs.mealSchedule.every(day=>day.every((title,slot)=>!title||(compatibleTitleSet.has(title.toLowerCase())&&!seasoningUsedAsMealComponent(title)&&fitsMealSlot(title,slot))));
   const days=savedScheduleValid?prefs.mealSchedule!:generatedDays;
   useEffect(()=>{if(prefs.mealSchedule?.length&&!savedScheduleValid)setPrefs(current=>({...current,mealSchedule:undefined,pantry:pantryFoodItems.join(", "),seasonings:pantrySeasoningItems.join(", ")}))},[savedScheduleValid]);
   const addSearchedRecipe=(recipe:LiveVideoRecipe)=>{const schedule=days.map(meals=>[...meals]);while(schedule.length<7)schedule.push([]);schedule[selectedMealDay]=[...schedule[selectedMealDay]];schedule[selectedMealDay][0]=recipe.title;const next={...prefs,pantryOnly:false,mealSchedule:schedule,addedRecipes:[...(prefs.addedRecipes||[]).filter(item=>item.id!==recipe.id),recipe]};setPrefs(next);setData({...data,mealPrefs:next});setRequestedRecipeTitle(recipe.title);setShowGrocery(true)};
@@ -3050,7 +3058,7 @@ function Meals({
     return {ingredients:ingredients.map(amountFor),prepMinutes,cookMinutes,instructions,cookingGuides,caloriesEstimate,proteinEstimate,flavor,servings:1,imageUrl:"",videoUrl:"",verifiedVideo:false as const,sourceLabel:"",sourceUrl:""};
   };
   const activeRecipeDetails=activeRecipe?recipeFor(activeRecipe.meal):null;
-  const mealSlotName=(slot:number)=>prefs.sweetTreat&&slot===mealSlots?"SWEET TREAT":(["MORNING","MIDDAY","EVENING","SNACK","SNACK"][slot]||"MEAL");
+  const mealSlotName=(slot:number)=>prefs.sweetTreat&&slot===mealSlots?"SWEET TREAT":(["BREAKFAST","LUNCH","DINNER","SNACK","SNACK"][slot]||"MEAL");
   useEffect(()=>{
     const guideLength=activeRecipeDetails?.instructions.length||0;
     if(!recipeGuidePlaying||!guideLength)return;
