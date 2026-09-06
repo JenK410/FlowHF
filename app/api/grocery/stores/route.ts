@@ -1,3 +1,5 @@
+import {requirePremium} from "../../../../lib/entitlement-server";
+
 type OverpassElement = { id:number; type:"node"|"way"|"relation"; lat?:number; lon?:number; center?:{lat:number;lon:number}; tags?:Record<string,string> };
 type ReverseResult={display_name?:string;address?:{city?:string;town?:string;village?:string;county?:string;state?:string;postcode?:string}};
 
@@ -29,6 +31,7 @@ async function lookupStores(query:string){
 }
 
 export async function GET(request:Request) {
+  const entitlement=await requirePremium(request);if(!entitlement.ok)return entitlement.response;
   const url=new URL(request.url);
   const latitude=Number(url.searchParams.get("lat"));
   const longitude=Number(url.searchParams.get("lon"));

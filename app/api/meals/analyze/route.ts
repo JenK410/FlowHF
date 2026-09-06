@@ -1,6 +1,9 @@
+import {requirePremium} from "../../../../lib/entitlement-server";
+
 const outputText=(value:{choices?:Array<{message?:{content?:string}}>})=>value.choices?.[0]?.message?.content||"";
 
 export async function POST(request:Request){
+  const entitlement=await requirePremium(request);if(!entitlement.ok)return entitlement.response;
   const origin=request.headers.get("origin");
   const host=request.headers.get("host");
   if(origin&&host){try{if(new URL(origin).host!==host)return Response.json({error:"This meal scan was rejected."},{status:403})}catch{return Response.json({error:"This meal scan was rejected."},{status:403})}}

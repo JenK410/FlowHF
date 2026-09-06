@@ -4,6 +4,13 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, ty
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 
+const premiumFetch=async(input:RequestInfo|URL,init:RequestInit={})=>{
+  const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:null;
+  const headers=new Headers(init.headers);
+  if(token)headers.set("authorization",`Bearer ${token}`);
+  return fetch(input,{...init,headers});
+};
+
 type Screen =
   "home" | "builder" | "custom-workout" | "subscribe" | "plan" | "meals" | "workout" | "run" | "progress" | "profile";
 type Exercise = {
@@ -144,7 +151,7 @@ type InstallPromptEvent = Event & {
 const kitchenApplianceOptions=["Stove / cooktop","Oven","Microwave","Air fryer","Toaster oven","Slow cooker / Crock-Pot","Instant Pot / pressure cooker","Ninja Foodi","Ninja Creami","Blender","Immersion blender","Food processor","Stand mixer","Hand mixer","Rice cooker","Electric griddle","Waffle maker","Panini press","Indoor grill","Outdoor grill","Smoker","Sous vide cooker","Electric kettle","Juicer","Dehydrator","Bread machine","Ice cream maker","Refrigerator","Freezer","Skillet / frying pan","Saucepans / pots","Sheet pans","Baking dishes","Muffin tin"];
 const isSeasoningIngredient=(value:string)=>/\b(salt|pepper|paprika|cumin|oregano|thyme|rosemary|basil|parsley|cilantro|coriander|turmeric|cayenne|chili powder|garlic powder|onion powder|ginger|allspice|cinnamon|nutmeg|clove|seasoning|spice|herb|extract|vanilla|hot sauce|soy sauce|tamari|vinegar|mustard|bouillon|stock powder)\b/i.test(value);
 const prepareKitchenImage=(file:File)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error(`Could not read ${file.name}.`));reader.onload=()=>{const image=new Image();image.onerror=()=>reject(new Error(`Could not open ${file.name}.`));image.onload=()=>{const scale=Math.min(1,1800/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext("2d")?.drawImage(image,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL("image/jpeg",.84))};image.src=String(reader.result)};reader.readAsDataURL(file)});
-const analyzeKitchenFiles=async(files:File[])=>{const images=await Promise.all(files.slice(0,8).map(prepareKitchenImage));const response=await fetch("/api/kitchen/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({images})});const result=await response.json() as {combinedItems?:KitchenDetection[];reviewNotes?:string[];error?:string};if(!response.ok)throw new Error(result.error||"Kitchen analysis failed.");return{items:result.combinedItems||[],notes:result.reviewNotes||[]}};
+const analyzeKitchenFiles=async(files:File[])=>{const images=await Promise.all(files.slice(0,8).map(prepareKitchenImage));const response=await premiumFetch("/api/kitchen/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({images})});const result=await response.json() as {combinedItems?:KitchenDetection[];reviewNotes?:string[];error?:string};if(!response.ok)throw new Error(result.error||"Kitchen analysis failed.");return{items:result.combinedItems||[],notes:result.reviewNotes||[]}};
 
 const demoPlan: Workout[] = [
   {
@@ -2421,6 +2428,7 @@ function Meals({
   data: Saved;
   setData: Dispatch<SetStateAction<Saved>>;
 }) {
+  const fetch=premiumFetch;
   const [prefs, setPrefs] = useState<MealPrefs>(data.mealPrefs || defaultMeals);
   const [mode, setMode] = useState<"setup" | "plan">(
     data.mealPrefs ? "plan" : "setup",
@@ -2530,7 +2538,7 @@ function Meals({
   useEffect(()=>{
     if(!prefs.coordinates)return;
     setStoresLoading(true);
-    fetch(`/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}&accuracy=${prefs.coordinates.accuracy||0}`)
+    premiumFetch(`/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}&accuracy=${prefs.coordinates.accuracy||0}`)
       .then(response=>response.json())
       .then((result:{stores?:typeof localStores;area?:string;accuracyMeters?:number;error?:string})=>{
         setLocalStores(result.stores||[]);
@@ -2546,7 +2554,7 @@ function Meals({
     const controller=new AbortController();
     setLiveRecipesLoading(true);
     const params=discovery.length?`ingredients=${encodeURIComponent(discovery.join(","))}&page=${recipeLibraryPage}&creator=1`:`page=${recipeLibraryPage}`;
-    fetch(`/api/recipes/search?${params}`,{signal:controller.signal})
+    premiumFetch(`/api/recipes/search?${params}`,{signal:controller.signal})
       .then(response=>response.json())
       .then((result:{recipes?:LiveVideoRecipe[]})=>setLiveRecipes(current=>recipeLibraryPage?[...current,...(result.recipes||[])].filter((recipe,index,list)=>list.findIndex(item=>item.id===recipe.id)===index):(result.recipes||[])))
       .catch(error=>{if(error?.name!=="AbortError")setLiveRecipes([])})

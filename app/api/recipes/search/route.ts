@@ -1,3 +1,5 @@
+import {requirePremium} from "../../../../lib/entitlement-server";
+
 type RawMeal=Record<string,string|null>;
 type YouTubeVideo={id?:string;snippet?:{title?:string;description?:string;channelTitle?:string;publishedAt?:string};statistics?:{viewCount?:string}};
 
@@ -71,6 +73,7 @@ const scoreMeal=(meal:RawMeal,query:string,tokens:string[])=>{
 };
 
 export async function GET(request:Request){
+  const entitlement=await requirePremium(request);if(!entitlement.ok)return entitlement.response;
   try{
     const requestUrl=new URL(request.url);
     const page=Math.max(0,Number(requestUrl.searchParams.get("page"))||0);

@@ -88,6 +88,6 @@ test("trending discovery is attributed, restriction-first, and import-safe", asy
   assert.match(recipeApi, /viewCount>=10000/);
   assert.match(importApi, /application\\\/ld\\\+json/);
   assert.match(importApi, /privateHost/);
-  assert.match(importApi, /redirect:"error"/);
+  assert.match(importApi, /redirect:\s*"error"/);
   assert.match(importApi, /does not download the creator’s video/);
 });

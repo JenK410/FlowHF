@@ -1,8 +1,11 @@
+import {requirePremium} from "../../../../lib/entitlement-server";
+
 type Detection={name:string;brand?:string;quantity?:string;location?:string;confidence:"high"|"medium"|"low";partial:boolean;evidence?:string};
 
 const extractOutputText=(response:{choices?:Array<{message?:{content?:string}}>})=>response.choices?.[0]?.message?.content||"";
 
 export async function POST(request:Request){
+  const entitlement=await requirePremium(request);if(!entitlement.ok)return entitlement.response;
   const origin=request.headers.get("origin");
   const host=request.headers.get("host");
   if(origin&&host){
