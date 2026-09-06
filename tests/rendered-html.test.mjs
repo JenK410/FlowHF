@@ -71,3 +71,23 @@ test("contains regression guards for persistence, workout completion and grocery
   assert.match(migration, /flowhf_user_state_backup_20260902/);
   assert.match(migration, /onboarding_step between 1 and 20/);
 });
+
+test("trending discovery is attributed, restriction-first, and import-safe", async () => {
+  const [page, recipeApi, importApi] = await Promise.all([
+    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/recipes/search/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/recipes/import/route.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(page, /Trending Now, chosen for you/);
+  assert.match(page, /Popularity never overrides/);
+  assert.match(page, /safeTrendingRecipes/);
+  assert.match(page, /Verify halal certification by brand/);
+  assert.match(page, /Import a recipe link/);
+  assert.match(page, /preserves the creator and source/);
+  assert.match(recipeApi, /publishedAt/);
+  assert.match(recipeApi, /viewCount>=10000/);
+  assert.match(importApi, /application\\\/ld\\\+json/);
+  assert.match(importApi, /privateHost/);
+  assert.match(importApi, /redirect:"error"/);
+  assert.match(importApi, /does not download the creator’s video/);
+});
