@@ -2985,27 +2985,8 @@ main {
   }
 }
 .welcome-screen .brandmark{flex-basis:105px;width:105px;height:44px}.welcome-screen .brandmark>span,.welcome-screen .brandmark>b{font-size:32px;line-height:40px}.welcome-screen .brandname{display:none}
-.welcome-copy .eyebrow {
-  font-size: 0;
-}
-.welcome-copy .eyebrow:after {
-  content: "WELCOME TO FLOW HEALTH & FITNESS";
-  font-size: 10px;
-}
-.welcome-screen nav > span {
-  font-size: 0;
-}
-.welcome-screen nav > span:after {
-  content: "Wellness that adapts to you.";
-  font: italic 13px Georgia;
-}
-.footer-quote {
-  font-size: 0;
-}
-.footer-quote:after {
-  content: "Wellness that adapts to you · Flow Health & Fitness";
-  font-size: 10px;
-}
+.welcome-copy .eyebrow { font-size: 10px; }
+.welcome-screen nav > span { font: italic 13px Georgia; }
 .profile-editor {
   max-width: 760px;
   margin: 18px auto;

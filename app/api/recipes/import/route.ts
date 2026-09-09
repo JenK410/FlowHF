@@ -1,4 +1,5 @@
 import { requirePremium } from "../../../../lib/entitlement-server";
+import { assertRecipeForVerifiedState } from "../../../../lib/recipe-safety-server";
 
 const allowedHosts = [
   /^(www\.)?youtube\.com$/,
@@ -134,26 +135,42 @@ export async function POST(request: Request) {
             .filter(Boolean)
         : list(recipe.recipeInstructions);
       const images = list(recipe.image);
-      return Response.json({
-        draft: {
-          title,
-          creator,
-          image: images[0] || image,
-          sourceUrl: url.href,
-          ingredients: list(recipe.recipeIngredient),
-          instructions,
-          servings: Number(clean(recipe.recipeYield).match(/\d+/)?.[0] || 1),
-          prepTime: clean(recipe.prepTime),
-          cookTime: clean(recipe.cookTime),
-          uncertain:
-            !title ||
-            !creator ||
-            !list(recipe.recipeIngredient).length ||
-            !instructions.length,
+      const safety = assertRecipeForVerifiedState(
+        { ingredients: list(recipe.recipeIngredient), instructions },
+        entitlement.state,
+      );
+      if (safety)
+        return Response.json(
+          {
+            error:
+              "That recipe conflicts with a saved allergy, dietary rule, religious rule, or absolute refusal.",
+            violations: safety.violations,
+          },
+          { status: 422, headers: { "cache-control": "private, no-store" } },
+        );
+      return Response.json(
+        {
+          draft: {
+            title,
+            creator,
+            image: images[0] || image,
+            sourceUrl: url.href,
+            ingredients: list(recipe.recipeIngredient),
+            instructions,
+            servings: Number(clean(recipe.recipeYield).match(/\d+/)?.[0] || 1),
+            prepTime: clean(recipe.prepTime),
+            cookTime: clean(recipe.cookTime),
+            uncertain:
+              !title ||
+              !creator ||
+              !list(recipe.recipeIngredient).length ||
+              !instructions.length,
+          },
+          notice:
+            "Review and confirm every extracted quantity, instruction, allergen, and serving before saving. FlowHF preserves the source and does not download the creator’s video.",
         },
-        notice:
-          "Review and confirm every extracted quantity, instruction, allergen, and serving before saving. FlowHF preserves the source and does not download the creator’s video.",
-      });
+        { headers: { "cache-control": "private, no-store" } },
+      );
     }
     return Response.json({
       draft: {
