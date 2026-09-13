@@ -1,4 +1,4 @@
-import { requireAccountAccess } from "../../../../lib/account-access-server";
+import { requirePremium } from "../../../../lib/entitlement-server";
 import { filterRecipesForVerifiedState } from "../../../../lib/recipe-safety-server";
 
 type RawMeal = Record<string, string | null>;
@@ -224,7 +224,7 @@ const scoreMeal = (meal: RawMeal, query: string, tokens: string[]) => {
 };
 
 export async function GET(request: Request) {
-  const entitlement = await requireAccountAccess(request);
+  const entitlement = await requirePremium(request);
   if (!entitlement.ok) return entitlement.response;
   try {
     const requestUrl = new URL(request.url);
