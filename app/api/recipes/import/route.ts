@@ -1,4 +1,4 @@
-import { requirePremium } from "../../../../lib/entitlement-server";
+import { requireAccountAccess } from "../../../../lib/account-access-server";
 import { assertRecipeForVerifiedState } from "../../../../lib/recipe-safety-server";
 
 const allowedHosts = [
@@ -48,7 +48,7 @@ const findRecipe = (value: unknown): Record<string, unknown> | null => {
   return null;
 };
 export async function POST(request: Request) {
-  const entitlement = await requirePremium(request);
+  const entitlement = await requireAccountAccess(request);
   if (!entitlement.ok) return entitlement.response;
   try {
     const { url: raw } = (await request.json()) as { url?: string };

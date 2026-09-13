@@ -29,7 +29,6 @@ type Screen =
   | "home"
   | "builder"
   | "custom-workout"
-  | "subscribe"
   | "plan"
   | "meals"
   | "workout"
@@ -603,10 +602,6 @@ const cleanInitial: Saved = {
 const newPrivateId = (prefix: string) =>
   `${prefix}_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
 
-const hasActiveSubscription = (data: Saved) =>
-  data.subscriptionStatus === "active" &&
-  !!data.subscriptionCheckedAt &&
-  Date.now() - new Date(data.subscriptionCheckedAt).getTime() < 900000;
 const hasMeaningfulSavedData = (saved: Saved | null | undefined) =>
   !!saved &&
   !!(
@@ -917,7 +912,6 @@ export default function FlowFitness() {
   const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [entitlementReady, setEntitlementReady] = useState(false);
   const restoredUserRef = useRef<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(
     null,
@@ -1125,43 +1119,6 @@ export default function FlowFitness() {
     })();
   }, [loaded]);
   useEffect(() => {
-    if (!loaded) return;
-    let canceled = false;
-    setEntitlementReady(false);
-    void (async () => {
-      try {
-        const token = supabase
-          ? (await supabase.auth.getSession()).data.session?.access_token
-          : null;
-        const response = await fetch("/api/billing/entitlement", {
-          cache: "no-store",
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        const result = (await response.json()) as { active?: boolean };
-        if (!canceled)
-          setData((current) => ({
-            ...current,
-            subscriptionStatus: result.active ? "active" : "none",
-            subscriptionTier: result.active ? "flowhf-monthly" : undefined,
-            subscriptionCheckedAt: new Date().toISOString(),
-          }));
-      } catch {
-        if (!canceled)
-          setData((current) => ({
-            ...current,
-            subscriptionStatus: "none",
-            subscriptionTier: undefined,
-            subscriptionCheckedAt: new Date().toISOString(),
-          }));
-      } finally {
-        if (!canceled) setEntitlementReady(true);
-      }
-    })();
-    return () => {
-      canceled = true;
-    };
-  }, [loaded, authUser?.id]);
-  useEffect(() => {
     const back = (e: PopStateEvent) => {
       const route = e.state?.flowScreen as Screen | "welcome" | undefined;
       if (!route || route === "welcome") {
@@ -1199,67 +1156,24 @@ export default function FlowFitness() {
       localStorage.setItem(`flowhf:user:${authUser.id}`, JSON.stringify(owned));
       const timer = setTimeout(
         () =>
-          void supabase
-            .from("flowhf_user_state")
-            .upsert(
-              {
-                user_id: authUser.id,
-                state: owned,
-                onboarding_completed: completedOnboarding(owned),
-                onboarding_step: owned.onboardingStep || 1,
-                state_version: Date.now(),
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: "user_id" },
-            ),
+          void supabase.from("flowhf_user_state").upsert(
+            {
+              user_id: authUser.id,
+              state: owned,
+              onboarding_completed: completedOnboarding(owned),
+              onboarding_step: owned.onboardingStep || 1,
+              state_version: Date.now(),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id" },
+          ),
         250,
       );
       return () => clearTimeout(timer);
     }
     return;
   }, [data, loaded, started, authUser]);
-  useEffect(() => {
-    const lockedScreens: Screen[] = [
-      "home",
-      "plan",
-      "custom-workout",
-      "meals",
-      "workout",
-      "progress",
-    ];
-    if (
-      loaded &&
-      entitlementReady &&
-      data.resultsGenerated &&
-      !hasActiveSubscription(data) &&
-      lockedScreens.includes(screen)
-    ) {
-      history.replaceState({ flowScreen: "subscribe" }, "");
-      setScreen("subscribe");
-    }
-  }, [
-    data.resultsGenerated,
-    data.subscriptionStatus,
-    data.subscriptionCheckedAt,
-    entitlementReady,
-    loaded,
-    screen,
-  ]);
   const go = (s: Screen) => {
-    if (
-      [
-        "home",
-        "plan",
-        "custom-workout",
-        "meals",
-        "workout",
-        "progress",
-      ].includes(s) &&
-      data.resultsGenerated &&
-      (!entitlementReady || !hasActiveSubscription(data))
-    ) {
-      s = "subscribe";
-    }
     history.pushState({ flowScreen: s }, "");
     setScreen(s);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1441,16 +1355,6 @@ export default function FlowFitness() {
           ))}{" "}
         {screen === "builder" && (
           <Builder data={data} setData={setData} go={go} />
-        )}{" "}
-        {screen === "subscribe" && (
-          <SubscriptionGate
-            data={data}
-            setData={setData}
-            go={go}
-            authUser={authUser}
-            onAuthenticated={authenticated}
-            onUnlocked={() => go("plan")}
-          />
         )}{" "}
         {screen === "plan" &&
           (data.plan.length ? (
@@ -1706,9 +1610,7 @@ function Welcome({
           </small>
         </div>
       </section>
-      <footer>
-        Wellness that adapts to you · Flow Health &amp; Fitness
-      </footer>
+      <footer>Wellness that adapts to you · Flow Health &amp; Fitness</footer>
       {showAccount && (
         <div
           className="account-modal-backdrop"
@@ -2473,19 +2375,17 @@ function Builder({
       accountEmail: user.email,
       profileId: user.id,
     };
-    await supabase
-      .from("flowhf_user_state")
-      .upsert(
-        {
-          user_id: user.id,
-          state: owned,
-          onboarding_completed: completedOnboarding(owned),
-          onboarding_step: owned.onboardingStep || 1,
-          state_version: Date.now(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" },
-      );
+    await supabase.from("flowhf_user_state").upsert(
+      {
+        user_id: user.id,
+        state: owned,
+        onboarding_completed: completedOnboarding(owned),
+        onboarding_step: owned.onboardingStep || 1,
+        state_version: Date.now(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
   };
   const next = async () => {
     if (!canContinue) return;
@@ -2507,7 +2407,7 @@ function Builder({
     };
     setData(completed);
     await persistOnboarding(completed);
-    go("subscribe");
+    go("home");
   };
   return (
     <div className="page builder">
@@ -3622,12 +3522,11 @@ function Builder({
                 </small>
               </div>
               <div>
-                <span>MEMBERSHIP</span>
-                <b>$5 per month</b>
+                <span>YOUR ACCESS</span>
+                <b>Everything is included</b>
                 <small>
-                  Unlocks the complete meal plan, recipes, grocery tools,
-                  workouts, and progress tracking. You confirm payment before
-                  Stripe charges you.
+                  Continue directly to your complete meal plan, recipes, grocery
+                  tools, workouts, and progress tracking.
                 </small>
               </div>
             </section>
@@ -3654,7 +3553,7 @@ function Builder({
             ← Back
           </button>
           <button className="primary" disabled={!canContinue} onClick={next}>
-            {step === 20 ? "Continue to unlock" : "Continue"} →
+            {step === 20 ? "Open my Flow" : "Continue"} →
           </button>
         </div>
       </div>
@@ -3687,207 +3586,6 @@ function Choice({
           {x}
         </button>
       ))}
-    </div>
-  );
-}
-
-function SubscriptionGate({
-  data,
-  setData,
-  go,
-  authUser,
-  onAuthenticated,
-  onUnlocked,
-}: {
-  data: Saved;
-  setData: (value: Saved) => void;
-  go: (screen: Screen) => void;
-  authUser: User | null;
-  onAuthenticated: (user: User, isNew: boolean) => void | Promise<void>;
-  onUnlocked: () => void;
-}) {
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [showAccount, setShowAccount] = useState(false);
-  const verify = async () => {
-    setLoading(true);
-    setMessage("Checking your membership…");
-    try {
-      const token = supabase
-        ? (await supabase.auth.getSession()).data.session?.access_token
-        : null;
-      const response = await fetch("/api/billing/entitlement", {
-        cache: "no-store",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const result = (await response.json()) as {
-        active?: boolean;
-        status?: Saved["subscriptionStatus"];
-      };
-      if (result.active) {
-        setData({
-          ...data,
-          subscriptionStatus: "active",
-          subscriptionTier: "flowhf-monthly",
-          subscriptionCheckedAt: new Date().toISOString(),
-        });
-        onUnlocked();
-        return;
-      }
-      setMessage(
-        "We have not received an active subscription yet. If you just paid, wait a few seconds and check again.",
-      );
-    } catch {
-      setMessage(
-        "We could not verify the membership right now. Your questionnaire and generated plan remain saved.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    void verify();
-  }, []);
-  const checkout = async (forceToken?: string) => {
-    setLoading(true);
-    setMessage("");
-    try {
-      const token =
-        forceToken ||
-        (supabase
-          ? (await supabase.auth.getSession()).data.session?.access_token
-          : null);
-      if (!token) {
-        setShowAccount(true);
-        setMessage(
-          "Create an account or sign in first. Your completed questionnaire will be saved to that account before payment.",
-        );
-        setLoading(false);
-        return;
-      }
-      const response = await fetch("/api/billing/checkout", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ email: data.accountEmail }),
-      });
-      const result = (await response.json()) as {
-        url?: string;
-        error?: string;
-        ownerAccess?: boolean;
-        accountRequired?: boolean;
-      };
-      if (result.accountRequired) {
-        setShowAccount(true);
-        throw new Error(
-          result.error || "Sign in before continuing to payment.",
-        );
-      }
-      if (result.ownerAccess) {
-        setData({
-          ...data,
-          subscriptionStatus: "active",
-          subscriptionTier: "flowhf-monthly",
-          subscriptionCheckedAt: new Date().toISOString(),
-        });
-        onUnlocked();
-        return;
-      }
-      if (!response.ok || !result.url)
-        throw new Error(result.error || "Checkout could not be started.");
-      location.assign(result.url);
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Checkout could not be started.",
-      );
-      setLoading(false);
-    }
-  };
-  return (
-    <div className="page subscription-page">
-      <Header
-        eyebrow="YOUR FLOW IS READY"
-        title="Unlock your personalized results"
-        sub="You finished every question. Your plan is generated and waiting—nothing you entered will be lost."
-      />
-      <section className="subscription-card">
-        <div className="subscription-ready">
-          <span>✓</span>
-          <div>
-            <b>{data.plan.length}-day movement plan generated</b>
-            <small>
-              Plus your personalized meal rhythm, grocery preferences, and
-              progress tools.
-            </small>
-          </div>
-        </div>
-        <div className="subscription-price">
-          <span>$</span>
-          <b>5</b>
-          <em>/ month</em>
-        </div>
-        <ul>
-          <li>Personalized workouts and exercise guidance</li>
-          <li>Complete meal planning and grocery tools</li>
-          <li>Progress check-ins and plan adaptation</li>
-          <li>Cancel through secure Stripe billing</li>
-        </ul>
-        <button
-          className="primary subscribe-button"
-          disabled={loading}
-          onClick={() => void checkout()}
-        >
-          {loading ? "Please wait…" : "Subscribe securely with Stripe"}
-        </button>
-        <button className="secondary" disabled={loading} onClick={verify}>
-          Already subscribed? Check access
-        </button>
-        {!authUser && showAccount && (
-          <section className="checkout-account">
-            <div>
-              <span>STEP 1 OF 2</span>
-              <h3>Save your Flow before payment</h3>
-              <p>
-                Your verified account securely connects this questionnaire,
-                Stripe subscription, invoices, and access.
-              </p>
-            </div>
-            <AuthPanel
-              initialMode="signup"
-              onAuthenticated={async (user, isNew) => {
-                await onAuthenticated(user, isNew);
-                const token = supabase
-                  ? (await supabase.auth.getSession()).data.session
-                      ?.access_token
-                  : null;
-                if (token) await checkout(token);
-              }}
-            />
-          </section>
-        )}
-        {authUser && (
-          <p className="checkout-owner-line">
-            ✓ Subscription will belong to <b>{authUser.email}</b>
-          </p>
-        )}
-        {message && (
-          <p className="subscription-message" role="status">
-            {message}
-          </p>
-        )}
-        <p className="subscription-privacy">
-          <b>Your information stays yours.</b> FlowHF never uses one person’s
-          questionnaire, goals, food choices, health selections, grocery data,
-          or plans to generate another person’s results.
-        </p>
-        <button className="edit-before-pay" onClick={() => go("builder")}>
-          ← Edit my answers before subscribing
-        </button>
-      </section>
     </div>
   );
 }
@@ -12117,12 +11815,10 @@ function Meals({
                   setShowGrocery(true);
                   setTimeout(
                     () =>
-                      document
-                        .getElementById("grocery-tools")
-                        ?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        }),
+                      document.getElementById("grocery-tools")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      }),
                     50,
                   );
                 }}
@@ -13256,23 +12952,17 @@ function Profile({
       )}
       <Wearables data={data} setData={setData} />
       <section className="settings">
-        <h3>Membership &amp; billing</h3>
+        <h3>Access &amp; billing</h3>
         <div className="billing-settings">
           <span>
-            FlowHF membership
-            <small>
-              {data.accountEmail?.toLowerCase() === "jenniferkolar410@gmail.com"
-                ? "Owner access · no payment required"
-                : data.subscriptionStatus === "active"
-                  ? "Active · $5.00 per month"
-                  : "No active membership recorded"}
-            </small>
+            Full FlowHF access
+            <small>Included with your account · no subscription required</small>
           </span>
           {data.subscriptionStatus === "active" &&
             data.accountEmail?.toLowerCase() !==
               "jenniferkolar410@gmail.com" && (
               <button className="secondary" onClick={openBilling}>
-                Manage billing, invoices &amp; cancellation
+                Manage an existing Stripe subscription
               </button>
             )}
         </div>

@@ -75,7 +75,10 @@ test("contains regression guards for persistence, workout completion and grocery
   assert.match(page, /explicitAsymmetry/);
   assert.match(page, /No estimated measurements are shown/);
   assert.match(page, /if\s*\(!isOwnerProfile\(value\)\)\s*return null/);
-  assert.match(page, /pantryBy\s*=\s*\(pattern:\s*RegExp\)\s*=>\s*pantryFoodItems\.filter/);
+  assert.match(
+    page,
+    /pantryBy\s*=\s*\(pattern:\s*RegExp\)\s*=>\s*pantryFoodItems\.filter/,
+  );
   assert.match(
     page,
     /legacyPantryItems\.filter\(\s*\(?(?:item)\)?\s*=>\s*!isSeasoningIngredient\(item\)/,
@@ -127,7 +130,7 @@ test("trending discovery is attributed, restriction-first, and import-safe", asy
   assert.match(importApi, /does not download the creator’s video/);
 });
 
-test("premium APIs resolve verified identity and authoritative restrictions server-side", async () => {
+test("account APIs resolve verified identity and authoritative restrictions server-side", async () => {
   const [
     auth,
     entitlement,
@@ -142,7 +145,10 @@ test("premium APIs resolve verified identity and authoritative restrictions serv
       new URL("../lib/supabase-auth-server.ts", import.meta.url),
       "utf8",
     ),
-    readFile(new URL("../lib/entitlement-server.ts", import.meta.url), "utf8"),
+    readFile(
+      new URL("../lib/account-access-server.ts", import.meta.url),
+      "utf8",
+    ),
     readFile(
       new URL("../lib/recipe-safety-server.ts", import.meta.url),
       "utf8",
@@ -175,14 +181,17 @@ test("premium APIs resolve verified identity and authoritative restrictions serv
   assert.match(webhook, /stripeWebhookEvents/);
   assert.match(webhook, /duplicate:\s*true/);
   assert.match(migration, /CREATE TABLE `stripe_webhook_events`/);
-  assert.match(page, /accessResponse\.ok\s*&&\s*access\.active\s*\?\s*"active"\s*:\s*"pending"/);
+  assert.match(
+    page,
+    /accessResponse\.ok\s*&&\s*access\.active\s*\?\s*"active"\s*:\s*"pending"/,
+  );
   assert.doesNotMatch(
     page,
     /receipt\.paid\)\{setData\(current=>\(\{\.\.\.current,subscriptionStatus:"active"/,
   );
 });
 
-test("every premium API invokes the shared server entitlement guard", async () => {
+test("every personalized API invokes the shared account-access guard", async () => {
   const paths = [
     "../app/api/recipes/search/route.ts",
     "../app/api/recipes/import/route.ts",
@@ -194,8 +203,8 @@ test("every premium API invokes the shared server entitlement guard", async () =
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(
       source,
-      /await requirePremium\(request\)/,
-      `${path} must invoke requirePremium`,
+      /await requireAccountAccess\(request\)/,
+      `${path} must invoke requireAccountAccess`,
     );
     assert.match(
       source,
@@ -203,4 +212,31 @@ test("every premium API invokes the shared server entitlement guard", async () =
       `${path} must reject failed entitlement`,
     );
   }
+});
+
+test("paywall is removed while account isolation and existing billing management remain", async () => {
+  const [entitlement, access, checkout, page] = await Promise.all([
+    readFile(
+      new URL("../app/api/billing/entitlement/route.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../lib/account-access-server.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../app/api/billing/checkout/route.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(entitlement, /subscriptionRequired:\s*false/);
+  assert.match(entitlement, /status:\s*"included"/);
+  assert.match(access, /verifiedUserState/);
+  assert.match(checkout, /subscriptions are currently unavailable/i);
+  assert.match(page, /go\("home"\)/);
+  assert.match(page, /Everything is included/);
+  assert.doesNotMatch(page, /function SubscriptionGate/);
+  assert.doesNotMatch(page, /Continue to unlock/);
+  assert.doesNotMatch(page, /Subscribe securely with Stripe/);
 });
