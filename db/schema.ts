@@ -85,6 +85,9 @@ export const subscriptions = sqliteTable(
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     stripePriceId: text("stripe_price_id"),
+    billingMode: text("billing_mode", { enum: ["live", "test"] })
+      .notNull()
+      .default("live"),
     status: text("status").notNull().default("none"),
     currentPeriodEnd: text("current_period_end"),
     createdAt: text("created_at")
@@ -100,6 +103,24 @@ export const subscriptions = sqliteTable(
     ),
     index("subscriptions_profile_status_idx").on(t.profileId, t.status),
     index("subscriptions_guest_status_idx").on(t.guestSessionId, t.status),
+  ],
+);
+
+export const accessGrants = sqliteTable(
+  "access_grants",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["qa", "qa_payment"] }).notNull(),
+    note: text("note"),
+    expiresAt: text("expires_at"),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("access_grants_profile_kind_unique").on(t.profileId, t.kind),
+    index("access_grants_profile_idx").on(t.profileId),
   ],
 );
 

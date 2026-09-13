@@ -304,6 +304,7 @@ type Saved = {
   subscriptionStatus?:
     "none" | "pending" | "active" | "past_due" | "canceled" | "expired";
   subscriptionTier?: "flowhf-monthly";
+  subscriptionAccess?: "free" | "paid" | "qa";
   subscriptionCheckedAt?: string;
   privacyConsent?: boolean;
 };
@@ -1137,12 +1138,16 @@ export default function FlowFitness() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const result = (await response.json()) as { active?: boolean };
+        const result = (await response.json()) as {
+          active?: boolean;
+          access?: "free" | "paid" | "qa";
+        };
         if (!canceled)
           setData((current) => ({
             ...current,
             subscriptionStatus: result.active ? "active" : "none",
             subscriptionTier: result.active ? "flowhf-monthly" : undefined,
+            subscriptionAccess: result.access || "free",
             subscriptionCheckedAt: new Date().toISOString(),
           }));
       } catch {
@@ -1151,6 +1156,7 @@ export default function FlowFitness() {
             ...current,
             subscriptionStatus: "none",
             subscriptionTier: undefined,
+            subscriptionAccess: "free",
             subscriptionCheckedAt: new Date().toISOString(),
           }));
       } finally {
@@ -1219,14 +1225,7 @@ export default function FlowFitness() {
     return;
   }, [data, loaded, started, authUser]);
   useEffect(() => {
-    const lockedScreens: Screen[] = [
-      "home",
-      "plan",
-      "custom-workout",
-      "meals",
-      "workout",
-      "progress",
-    ];
+    const lockedScreens: Screen[] = ["plan", "custom-workout", "meals", "workout"];
     if (
       loaded &&
       entitlementReady &&
@@ -1247,14 +1246,7 @@ export default function FlowFitness() {
   ]);
   const go = (s: Screen) => {
     if (
-      [
-        "home",
-        "plan",
-        "custom-workout",
-        "meals",
-        "workout",
-        "progress",
-      ].includes(s) &&
+      ["plan", "custom-workout", "meals", "workout"].includes(s) &&
       data.resultsGenerated &&
       (!entitlementReady || !hasActiveSubscription(data))
     ) {
@@ -3623,7 +3615,7 @@ function Builder({
               </div>
               <div>
                 <span>MEMBERSHIP</span>
-                <b>$5 per month</b>
+                <b>Flow+ · $11.11 per month</b>
                 <small>
                   Unlocks the complete meal plan, recipes, grocery tools,
                   workouts, and progress tracking. You confirm payment before
@@ -3723,12 +3715,14 @@ function SubscriptionGate({
       const result = (await response.json()) as {
         active?: boolean;
         status?: Saved["subscriptionStatus"];
+        access?: "free" | "paid" | "qa";
       };
       if (result.active) {
         setData({
           ...data,
           subscriptionStatus: "active",
           subscriptionTier: "flowhf-monthly",
+          subscriptionAccess: result.access || "paid",
           subscriptionCheckedAt: new Date().toISOString(),
         });
         onUnlocked();
@@ -3776,7 +3770,8 @@ function SubscriptionGate({
       const result = (await response.json()) as {
         url?: string;
         error?: string;
-        ownerAccess?: boolean;
+        alreadyActive?: boolean;
+        access?: "paid" | "qa";
         accountRequired?: boolean;
       };
       if (result.accountRequired) {
@@ -3785,11 +3780,12 @@ function SubscriptionGate({
           result.error || "Sign in before continuing to payment.",
         );
       }
-      if (result.ownerAccess) {
+      if (result.alreadyActive) {
         setData({
           ...data,
           subscriptionStatus: "active",
           subscriptionTier: "flowhf-monthly",
+          subscriptionAccess: result.access || "qa",
           subscriptionCheckedAt: new Date().toISOString(),
         });
         onUnlocked();
@@ -3825,15 +3821,12 @@ function SubscriptionGate({
             </small>
           </div>
         </div>
-        <div className="subscription-price">
-          <span>$</span>
-          <b>5</b>
-          <em>/ month</em>
-        </div>
+        <div className="flow-tier-label">FLOW+</div>
+        <div className="subscription-price"><span>$</span><b>11.11</b><em>/ month</em></div>
         <ul>
-          <li>Personalized workouts and exercise guidance</li>
-          <li>Complete meal planning and grocery tools</li>
-          <li>Progress check-ins and plan adaptation</li>
+          <li>Full personalized meal planning, recipes, and grocery tools</li>
+          <li>Full workout programming and exercise guidance</li>
+          <li>Advanced personalization and ongoing plan adaptation</li>
           <li>Cancel through secure Stripe billing</li>
         </ul>
         <button
@@ -3841,7 +3834,10 @@ function SubscriptionGate({
           disabled={loading}
           onClick={() => void checkout()}
         >
-          {loading ? "Please wait…" : "Subscribe securely with Stripe"}
+          {loading ? "Please wait…" : "Upgrade to Flow+ securely"}
+        </button>
+        <button className="continue-free" disabled={loading} onClick={() => go("home")}>
+          Continue with Free Flow
         </button>
         <button className="secondary" disabled={loading} onClick={verify}>
           Already subscribed? Check access
@@ -3880,7 +3876,7 @@ function SubscriptionGate({
           </p>
         )}
         <p className="subscription-privacy">
-          <b>Your information stays yours.</b> FlowHF never uses one person’s
+          <b>Your choice stays flexible.</b> Free Flow remains available, and you can upgrade later. FlowHF never uses one person’s
           questionnaire, goals, food choices, health selections, grocery data,
           or plans to generate another person’s results.
         </p>
@@ -13261,16 +13257,15 @@ function Profile({
           <span>
             FlowHF membership
             <small>
-              {data.accountEmail?.toLowerCase() === "jenniferkolar410@gmail.com"
-                ? "Owner access · no payment required"
+              {data.subscriptionAccess === "qa"
+                ? "QA access · server verified"
                 : data.subscriptionStatus === "active"
-                  ? "Active · $5.00 per month"
-                  : "No active membership recorded"}
+                  ? "Flow+ active · $11.11 per month"
+                  : "Free Flow · upgrade whenever you are ready"}
             </small>
           </span>
           {data.subscriptionStatus === "active" &&
-            data.accountEmail?.toLowerCase() !==
-              "jenniferkolar410@gmail.com" && (
+            data.subscriptionAccess !== "qa" && (
               <button className="secondary" onClick={openBilling}>
                 Manage billing, invoices &amp; cancellation
               </button>

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import { stripeWebhookEvents, subscriptions } from "../../../../db/schema";
 
-type WebhookEnv = { STRIPE_WEBHOOK_SECRET?: string };
+type WebhookEnv = { STRIPE_WEBHOOK_SECRET?: string; STRIPE_TEST_WEBHOOK_SECRET?: string };
 const bytesToHex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)]
     .map((x) => x.toString(16).padStart(2, "0"))
@@ -46,12 +46,13 @@ async function verify(raw: string, header: string, secret: string) {
 }
 
 export async function POST(request: Request) {
-  const secret = (env as unknown as WebhookEnv).STRIPE_WEBHOOK_SECRET;
-  if (!secret) return new Response("Webhook not configured", { status: 503 });
+  const webhookEnv = env as unknown as WebhookEnv;
+  const secrets = [webhookEnv.STRIPE_WEBHOOK_SECRET, webhookEnv.STRIPE_TEST_WEBHOOK_SECRET].filter(Boolean) as string[];
+  if (!secrets.length) return new Response("Webhook not configured", { status: 503 });
   const raw = await request.text();
-  if (
-    !(await verify(raw, request.headers.get("stripe-signature") || "", secret))
-  )
+  const signature = request.headers.get("stripe-signature") || "";
+  const valid = (await Promise.all(secrets.map((secret) => verify(raw, signature, secret)))).some(Boolean);
+  if (!valid)
     return new Response("Invalid signature", { status: 400 });
   const event = JSON.parse(raw) as {
     id: string;
@@ -59,8 +60,6 @@ export async function POST(request: Request) {
     data: { object: Record<string, unknown> };
   };
   const object = event.data.object as Record<string, any>;
-  const sessionId =
-    object.metadata?.flowhf_session_id || object.client_reference_id;
   const profileId = object.metadata?.flowhf_profile_id;
   const db = getDb();
   const prior = await db
@@ -86,6 +85,7 @@ export async function POST(request: Request) {
         stripeCustomerId:
           typeof object.customer === "string" ? object.customer : null,
         stripeSubscriptionId: subscriptionId,
+        billingMode: object.metadata?.flowhf_billing_mode === "test" ? "test" : "live",
         status: "pending",
       })
       .onConflictDoUpdate({
@@ -94,6 +94,7 @@ export async function POST(request: Request) {
           profileId,
           guestSessionId: null,
           status: "pending",
+          billingMode: object.metadata?.flowhf_billing_mode === "test" ? "test" : "live",
           updatedAt: new Date().toISOString(),
         },
       });
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
           profileId: profileId || undefined,
           guestSessionId: null,
           status: String(object.status || "none"),
+          billingMode: object.metadata?.flowhf_billing_mode === "test" ? "test" : "live",
           currentPeriodEnd: periodEnd,
           updatedAt: new Date().toISOString(),
         })
@@ -126,6 +128,7 @@ export async function POST(request: Request) {
           profileId,
           guestSessionId: null,
           stripeSubscriptionId,
+          billingMode: object.metadata?.flowhf_billing_mode === "test" ? "test" : "live",
           status: String(object.status || "none"),
           currentPeriodEnd: periodEnd,
         });
