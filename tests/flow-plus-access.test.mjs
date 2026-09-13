@@ -9,8 +9,23 @@ test("Free Flow and Flow+ are presented without blocking the free home experienc
   assert.match(page, /<b>11\.11<\/b><em>\/ month<\/em>/);
   assert.match(page, /Continue with Free Flow/);
   assert.match(page, /Full personalized meal planning/);
-  assert.match(page, /const lockedScreens: Screen\[\] = \["plan", "custom-workout", "meals", "workout"\]/);
+  assert.match(page, /const lockedScreens: Screen\[\] = \["plan", "custom-workout", "meals"\]/);
+  assert.doesNotMatch(page, /lockedScreens:[^;]+"workout"/);
   assert.doesNotMatch(page, /const lockedScreens:[\s\S]{0,160}"home"/);
+});
+
+test("account recovery, policy review, and direct feature recovery remain available", async () => {
+  const [page, today, onboarding] = await Promise.all([
+    read("../app/page.tsx"),
+    read("../app/today/page.tsx"),
+    read("../app/onboarding/page.tsx"),
+  ]);
+  assert.match(page, /resetPasswordForEmail/);
+  assert.match(page, /href="\/terms"/);
+  assert.match(page, /href="\/privacy"/);
+  assert.match(page, /event\.key === "Escape"/);
+  assert.match(today, /intent=today/);
+  assert.match(onboarding, /intent=onboarding/);
 });
 
 test("entitlements distinguish free, paid and QA without client supplied identity", async () => {

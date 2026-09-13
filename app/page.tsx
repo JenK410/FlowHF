@@ -1225,7 +1225,7 @@ export default function FlowFitness() {
     return;
   }, [data, loaded, started, authUser]);
   useEffect(() => {
-    const lockedScreens: Screen[] = ["plan", "custom-workout", "meals", "workout"];
+    const lockedScreens: Screen[] = ["plan", "custom-workout", "meals"];
     if (
       loaded &&
       entitlementReady &&
@@ -1246,7 +1246,7 @@ export default function FlowFitness() {
   ]);
   const go = (s: Screen) => {
     if (
-      ["plan", "custom-workout", "meals", "workout"].includes(s) &&
+      ["plan", "custom-workout", "meals"].includes(s) &&
       data.resultsGenerated &&
       (!entitlementReady || !hasActiveSubscription(data))
     ) {
@@ -1367,11 +1367,21 @@ export default function FlowFitness() {
     }
     setData(next);
     setStarted(true);
+    const intended = new URLSearchParams(location.search).get("intent");
+    const destination: Screen =
+      intended === "today"
+        ? "workout"
+        : intended === "onboarding" && !completedOnboarding(next)
+          ? "builder"
+          : completedOnboarding(next)
+            ? "home"
+            : "builder";
     history.pushState(
-      { flowScreen: completedOnboarding(next) ? "home" : "builder" },
+      { flowScreen: destination },
       "",
+      location.pathname,
     );
-    setScreen(completedOnboarding(next) ? "home" : "builder");
+    setScreen(destination);
   };
   if (!loaded) return null;
   if (!started) return <Welcome onAuthenticated={authenticated} />;
@@ -1396,9 +1406,12 @@ export default function FlowFitness() {
               key={n.id}
               className={screen === n.id ? "active" : ""}
               onClick={() => go(n.id as Screen)}
+              aria-label={`${n.label}${["plan", "custom-workout", "meals"].includes(n.id) && !hasActiveSubscription(data) ? " — Flow+" : ""}`}
             >
               <span>{n.icon}</span>
               {n.label}
+              {["plan", "custom-workout", "meals"].includes(n.id) &&
+                !hasActiveSubscription(data) && <small className="nav-tier">FLOW+</small>}
             </button>
           ))}
         </nav>
@@ -1468,7 +1481,7 @@ export default function FlowFitness() {
             }
             discardPartial={() => {
               setData((current) => ({ ...current, partialWorkout: undefined }));
-              go("plan");
+              go(hasActiveSubscription(data) ? "plan" : "home");
             }}
             finish={(session) => {
               setData((current) => {
@@ -1494,7 +1507,7 @@ export default function FlowFitness() {
               });
               go("home");
             }}
-            exit={() => go("plan")}
+            exit={() => go(hasActiveSubscription(data) ? "plan" : "home")}
           />
         )}{" "}
         {screen === "run" && (
@@ -1633,8 +1646,29 @@ function Welcome({
 }: {
   onAuthenticated: (user: User, isNew: boolean) => void | Promise<void>;
 }) {
-  const [showAccount, setShowAccount] = useState(false);
-  const [authMode, setAuthMode] = useState<"signup" | "signin">("signup");
+  const directIntent =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("intent");
+  const [showAccount, setShowAccount] = useState(directIntent);
+  const [authMode, setAuthMode] = useState<"signup" | "signin">(
+    directIntent ? "signin" : "signup",
+  );
+  const accountOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const closeAccount = () => {
+    setShowAccount(false);
+    requestAnimationFrame(() => accountOpenerRef.current?.focus());
+  };
+  useEffect(() => {
+    if (!showAccount) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAccount();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [showAccount]);
   return (
     <main className="welcome-screen">
       <nav>
@@ -1674,7 +1708,8 @@ function Welcome({
           </p>
           <button
             className="primary"
-            onClick={() => {
+            onClick={(event) => {
+              accountOpenerRef.current = event.currentTarget;
               setAuthMode("signup");
               setShowAccount(true);
             }}
@@ -1684,7 +1719,8 @@ function Welcome({
           <div className="welcome-auth-actions">
             <button
               className="secondary welcome-account"
-              onClick={() => {
+              onClick={(event) => {
+                accountOpenerRef.current = event.currentTarget;
                 setAuthMode("signin");
                 setShowAccount(true);
               }}
@@ -1706,7 +1742,7 @@ function Welcome({
           className="account-modal-backdrop"
           role="presentation"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowAccount(false);
+            if (e.target === e.currentTarget) closeAccount();
           }}
         >
           <section
@@ -1718,7 +1754,7 @@ function Welcome({
             <button
               className="account-modal-close"
               aria-label="Close account form"
-              onClick={() => setShowAccount(false)}
+              onClick={closeAccount}
             >
               ×
             </button>
@@ -1749,6 +1785,23 @@ function AuthPanel({
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const sendPasswordReset = async () => {
+    setMessage("");
+    if (!supabase)
+      return setMessage("Account service is temporarily unavailable.");
+    if (!/^\S+@\S+\.\S+$/.test(email))
+      return setMessage("Enter your email address first.");
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: "https://flowhf.com/?recovery=password",
+    });
+    setMessage(
+      error
+        ? error.message
+        : "Password reset instructions have been sent if that account exists.",
+    );
+    setBusy(false);
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setMessage("");
@@ -1889,9 +1942,22 @@ function AuthPanel({
                 checked={accepted}
                 onChange={(e) => setAccepted(e.target.checked)}
               />
-              <span>I agree to the Terms and Privacy Notice.</span>
+              <span>
+                I agree to the <a href="/terms" target="_blank">Terms</a> and{" "}
+                <a href="/privacy" target="_blank">Privacy Notice</a>.
+              </span>
             </label>
           </>
+        )}
+        {mode === "signin" && (
+          <button
+            className="forgot-password"
+            disabled={busy}
+            onClick={() => void sendPasswordReset()}
+            type="button"
+          >
+            Forgot password?
+          </button>
         )}
         {message && (
           <p className="account-error auth-message" role="status">
