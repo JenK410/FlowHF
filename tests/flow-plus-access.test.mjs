@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("Free Flow and Flow+ are presented without blocking the free home experience", async () => {
   const page = await read("../app/page.tsx");
-  assert.match(page, /<b>11\.11<\/b><em>\/ month<\/em>/);
+  assert.match(page, /<b>11\.11<\/b>\s*<em>\/ month<\/em>/);
   assert.match(page, /Continue with Free Flow/);
   assert.match(page, /Full personalized meal planning/);
   assert.match(page, /const lockedScreens: Screen\[\] = \["plan", "custom-workout", "meals"\]/);
@@ -29,47 +29,56 @@ test("account recovery, policy review, and direct feature recovery remain availa
 });
 
 test("entitlements distinguish free, paid and QA without client supplied identity", async () => {
-  const [guard, route, schema, admin] = await Promise.all([
+  const [guard, route, schema, admin, domain] = await Promise.all([
     read("../lib/entitlement-server.ts"),
     read("../app/api/billing/entitlement/route.ts"),
     read("../db/schema.ts"),
     read("../app/api/admin/access-grants/route.ts"),
+    read("../lib/billing-lifecycle.mjs"),
   ]);
   assert.match(guard, /export type FlowAccess = "free" \| "paid" \| "qa"/);
   assert.match(guard, /verifiedUser\(request\)/);
-  assert.match(guard, /verifiedUserState\(request, user\.id\)/);
-  assert.match(guard, /access: qa \? "qa" : paid \? "paid" : "free"/);
-  assert.match(guard, /FLOW_PLUS_REQUIRED/);
-  assert.match(route, /resolveFlowAccess\(request\)/);
+  assert.doesNotMatch(guard, /verifiedUserState/);
+  assert.match(guard, /eq\(profiles\.authUserId, user\.id\)/);
+  assert.match(guard, /preferencesJson: profiles\.preferencesJson/);
+  assert.match(guard, /serverAccessFromRecords\(\{profileId,grants,subscriptions:paidRows\}\)/);
+  assert.match(guard, /premiumAccessDecision\(result\)/);
+  assert.match(domain, /access:qa\?'qa':paid\?'paid':'free'/);
+  assert.match(domain, /FLOW_PLUS_REQUIRED/);
+  assert.match(route, /billingIdentity\(request\)/);
   assert.match(schema, /"access_grants"/);
   assert.match(admin, /isFlowHFOwner\(administrator\)/);
   assert.doesNotMatch(admin, /body\.(userId|profileId)/);
 });
 
 test("checkout enforces the displayed price and isolates sandbox credentials", async () => {
-  const [checkout, webhook, portal, receipt] = await Promise.all([
+  const [checkout, webhook, portal, receipt, domain] = await Promise.all([
     read("../app/api/billing/checkout/route.ts"),
     read("../app/api/billing/webhook/route.ts"),
     read("../app/api/billing/portal/route.ts"),
     read("../app/api/billing/receipt/route.ts"),
+    read("../lib/billing-lifecycle.mjs"),
   ]);
-  assert.match(checkout, /price_data\]\[unit_amount\]", "1111"/);
-  assert.match(checkout, /price_data\]\[recurring\]\[interval\]", "month"/);
-  assert.match(checkout, /entitlement\.qaPayment/);
-  assert.match(checkout, /STRIPE_TEST_RESTRICTED_KEY/);
-  assert.match(checkout, /entitlement\.profileId/);
+  assert.match(checkout, /identityConfig\(entitlement,true\)/);
+  assert.match(checkout, /assertCanonicalPrice\(price,config\)/);
+  assert.match(domain, /unit_amount!==1111/);
+  assert.match(domain, /interval!=='month'/);
+  assert.match(domain, /identity.qaPayment===true\?'test':'live'/);
+  assert.match(domain, /STRIPE_TEST_RESTRICTED_KEY/);
+  assert.match(domain, /identity.profileId/);
   assert.doesNotMatch(checkout, /payload\.(userId|profileId|subscription)/);
   assert.match(webhook, /stripeWebhookEvents/);
-  assert.match(webhook, /STRIPE_TEST_WEBHOOK_SECRET/);
+  assert.match(domain, /STRIPE_TEST_WEBHOOK_SECRET/);
   assert.match(portal, /subscriptions\.billingMode/);
-  assert.match(receipt, /checkoutId\.startsWith\("cs_test_"\)/);
+  assert.match(receipt, /checkoutId\.startsWith\('cs_test_'\)/);
 });
 
 test("inactive and expired subscriptions cannot satisfy premium access", async () => {
-  const guard = await read("../lib/entitlement-server.ts");
-  assert.match(guard, /inArray\(subscriptions\.status, \["active", "trialing"\]\)/);
-  assert.match(guard, /!!row\.currentPeriodEnd && isCurrent\(row\.currentPeriodEnd\)/);
-  assert.match(guard, /new Date\(expiresAt\)\.getTime\(\) > Date\.now\(\)/);
+  const domain = await read("../lib/billing-lifecycle.mjs");
+  assert.match(domain, /\['active','trialing'\].includes\(row.status\)/);
+  assert.match(domain, /Date.parse\(row.currentPeriodEnd\)>now/);
+  assert.match(domain, /row.billingMode===mode/);
+  assert.match(domain, /Date.parse\(grant.expiresAt\)>now/);
 });
 
 test("migration is additive and preserves profiles, plans and subscriptions", async () => {

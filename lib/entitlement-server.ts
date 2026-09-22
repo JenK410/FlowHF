@@ -1,7 +1,8 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { accessGrants, profiles, subscriptions } from "../db/schema";
-import { isFlowHFOwner, verifiedUser, verifiedUserState } from "./supabase-auth-server";
+import { isFlowHFOwner, verifiedUser } from "./supabase-auth-server";
+import {serverAccessFromRecords,premiumAccessDecision} from './billing-lifecycle.mjs';
 
 export type FlowAccess = "free" | "paid" | "qa";
 type Identity = {
@@ -17,29 +18,49 @@ export type EntitlementResult =
   | ({ ok: true } & Identity)
   | { ok: false; response: Response };
 
-const isCurrent = (expiresAt: string | null | undefined) =>
-  !expiresAt || new Date(expiresAt).getTime() > Date.now();
-
 export async function resolveFlowAccess(request: Request): Promise<EntitlementResult> {
-  const user = await verifiedUser(request);
+  try { return await resolveVerifiedAccess(request); }
+  catch { return {ok:false,response:Response.json({error:'Account access is temporarily unavailable. Please retry.'},{status:503,headers:{'cache-control':'private, no-store'}})}; }
+}
+
+async function resolveVerifiedAccess(request: Request): Promise<EntitlementResult> {
+  let user;
+  try {
+    user = await verifiedUser(request);
+  } catch {
+    // A provider outage must not become an unhandled route error or be
+    // misrepresented as a signed-out/Free account.
+    return { ok: false, response: Response.json(
+      { error: "Account verification is temporarily unavailable. Please retry." },
+      { status: 503, headers: { "cache-control": "private, no-store" } },
+    ) };
+  }
   if (!user) {
     return { ok: false, response: Response.json(
       { error: "Sign in to use this feature.", code: "AUTH_REQUIRED" },
       { status: 401, headers: { "cache-control": "private, no-store" } },
     ) };
   }
-  let state: Record<string, unknown> | null;
-  try {
-    state = await verifiedUserState(request, user.id);
-  } catch {
-    return { ok: false, response: Response.json(
-      { error: "Account preferences are temporarily unavailable. Please retry." },
-      { status: 503 },
-    ) };
-  }
   const db = getDb();
-  const existingProfile = await db.select({ id: profiles.id }).from(profiles)
+  const expectedUser=request.headers.get('x-flowhf-expected-user');
+  if(expectedUser && expectedUser!==user.id) return {ok:false,response:Response.json({error:'The signed-in account changed. Retry from your current account.'},{status:409,headers:{'cache-control':'private, no-store'}})};
+  const existingProfile = await db.select({ id: profiles.id, preferencesJson: profiles.preferencesJson }).from(profiles)
     .where(eq(profiles.authUserId, user.id)).limit(1);
+  // Entitlement depends on verified identity and D1 grants/subscriptions, not
+  // legacy preference-service availability. Account bootstrap owns migration.
+  let state: Record<string, unknown> | null = null;
+  if (existingProfile[0]?.preferencesJson) {
+    try {
+      const parsed: unknown = JSON.parse(existingProfile[0].preferencesJson);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        state = parsed as Record<string, unknown>;
+    } catch {
+      return { ok: false, response: Response.json(
+        { error: "Account preferences could not be read. Please retry." },
+        { status: 503, headers: { "cache-control": "private, no-store" } },
+      ) };
+    }
+  }
   const profileId = existingProfile[0]?.id || `profile_${user.id}`;
   if (!existingProfile[0]) await db.insert(profiles).values({
       id: profileId,
@@ -57,33 +78,19 @@ export async function resolveFlowAccess(request: Request): Promise<EntitlementRe
   };
 
   const [grants, paidRows] = await Promise.all([
-    db.select({ kind: accessGrants.kind, expiresAt: accessGrants.expiresAt })
+    db.select({ profileId:accessGrants.profileId,kind: accessGrants.kind, expiresAt: accessGrants.expiresAt })
       .from(accessGrants).where(eq(accessGrants.profileId, profileId)),
-    db.select({ status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd })
-      .from(subscriptions).where(and(
-        eq(subscriptions.profileId, profileId),
-        inArray(subscriptions.status, ["active", "trialing"]),
-      )),
+    db.select({ profileId:subscriptions.profileId,billingMode:subscriptions.billingMode,status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd })
+      .from(subscriptions).where(eq(subscriptions.profileId, profileId)),
   ]);
-  const currentGrants = grants.filter((grant) => isCurrent(grant.expiresAt));
-  const qa = currentGrants.some((grant) => grant.kind === "qa");
-  const qaPayment = currentGrants.some((grant) => grant.kind === "qa_payment");
-  const paid = paidRows.find((row) => !!row.currentPeriodEnd && isCurrent(row.currentPeriodEnd));
+  const authority=serverAccessFromRecords({profileId,grants,subscriptions:paidRows});
   return {
     ok: true, userId: user.id, profileId, state,
-    access: qa ? "qa" : paid ? "paid" : "free",
-    status: qa ? "qa" : paid?.status || "none",
-    qaPayment,
-    currentPeriodEnd: paid?.currentPeriodEnd || null,
+    ...authority,
   };
 }
 
 export async function requirePremium(request: Request): Promise<EntitlementResult> {
   const result = await resolveFlowAccess(request);
-  if (!result.ok || result.access !== "free") return result;
-  return { ok: false, response: Response.json({
-    error: "Flow+ is required for this feature.",
-    code: "FLOW_PLUS_REQUIRED",
-    upgrade: { name: "Flow+", amount: 1111, currency: "USD", interval: "month" },
-  }, { status: 403, headers: { "cache-control": "private, no-store" } }) };
+  return premiumAccessDecision(result);
 }

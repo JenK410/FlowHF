@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 const developmentPreviewMeta =
   /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
@@ -8,38 +11,48 @@ const templateRoot = new URL("../", import.meta.url);
 
 let workerPromise;
 async function loadWorker() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerPromise ||= import(workerUrl.href).then((module) => module.default);
+  workerPromise ||= (async () => {
+    const root = fileURLToPath(new URL("../dist/server/", import.meta.url));
+    const modules = (await readdir(root, { recursive: true }))
+      .filter((path) => path.endsWith(".js") || path.endsWith(".mjs"))
+      .map((path) => ({ type: "ESModule", path: resolve(root, path) }));
+    return new Miniflare(
+      convertV4MiniflareOptions({
+        workers: [
+          {
+            name: "flowhf-render-test",
+            modules,
+            modulesRoot: root,
+            compatibilityDate: "2026-09-21",
+            compatibilityFlags: ["nodejs_compat"],
+            d1Databases: { DB: "flowhf-render-test" },
+            serviceBindings: {
+              ASSETS: async () => new Response("Not found", { status: 404 }),
+            },
+          },
+        ],
+      }),
+    );
+  })();
   return workerPromise;
 }
 async function render() {
   const worker = await loadWorker();
-  return worker.fetch(
-    new Request("http://localhost/", {
-      headers: { accept: "text/html" },
-    }),
-    {
-      ASSETS: {
-        fetch: async () => new Response("Not found", { status: 404 }),
-      },
-    },
-    {
-      waitUntil() {},
-      passThroughOnException() {},
-    },
-  );
+  return worker.dispatchFetch("http://localhost/", {
+    headers: { accept: "text/html" },
+  });
 }
 
 async function workerRequest(path, init = {}) {
   const worker = await loadWorker();
-  return worker.fetch(
-    new Request(`http://localhost${path}`, init),
-    {
-      ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
-    },
-    { waitUntil() {}, passThroughOnException() {} },
-  );
+  return worker.dispatchFetch(`http://localhost${path}`, init);
 }
+
+test.after(async () => {
+  if (!workerPromise) return;
+  const worker = await workerPromise.catch(() => null);
+  await worker?.dispose();
+});
 
 test("server renders FlowHF rather than the disposable starter", async () => {
   const response = await render();
@@ -80,19 +93,20 @@ test("contains regression guards for persistence, workout completion and grocery
     page,
     /legacyPantryItems\.filter\(\s*\(?(?:item)\)?\s*=>\s*!isSeasoningIngredient\(item\)/,
   );
-  assert.match(page, /savedScheduleValid/);
-  assert.match(page, /seasoningUsedAsMealComponent/);
+  assert.match(page, /quarantinedMeals/);
+  assert.match(page, /Never erase a saved incompatible plan/);
+  assert.match(page, /inspectMealSchedule/);
   assert.match(page, /const mealPeriod\s*=/);
   assert.match(page, /fitsMealSlot\(title,\s*slot\)/);
   assert.match(page, /\["BREAKFAST",\s*"LUNCH",\s*"DINNER"/);
   assert.match(page, /const proteinEstimate\s*=\s*0/);
-  assert.match(page, /violatesRules/);
+  assert.match(page, /validateRecipe\(fullRecipeFor\(option.title\), restrictionProfile\)/);
   assert.match(page, /Whole-food plant-based/);
   assert.match(page, /Full recipe & video →"\s*:\s*"View full recipe/);
   assert.doesNotMatch(page, /\^\$\{weeklySlots\} possible schedules/);
   assert.match(
     page,
-    /pantry\s*===\s*key\s*\|\|\s*pantry\.includes\(key\)\s*\|\|\s*key\.includes\(pantry\)/,
+    /buildGroceryBasket\(groceryRecipes\.map/,
   );
   assert.match(page, /disabled=\{!mealLogValid\}/);
   assert.match(recipeApi, /matchType/);
@@ -168,7 +182,8 @@ test("premium APIs resolve verified identity and authoritative restrictions serv
   assert.match(auth, /auth\.getUser\(token\)/);
   assert.match(auth, /flowhf_user_state\?user_id=eq/);
   assert.match(auth, /cache:\s*"no-store"/);
-  assert.match(entitlement, /verifiedUserState/);
+  assert.doesNotMatch(entitlement, /verifiedUserState/);
+  assert.match(entitlement, /preferencesJson: profiles\.preferencesJson/);
   assert.match(safety, /filterRecipesForVerifiedState/);
   assert.match(search, /filterRecipesForVerifiedState/);
   assert.match(recipeImport, /assertRecipeForVerifiedState/);

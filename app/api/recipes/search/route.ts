@@ -1,5 +1,9 @@
 import { requirePremium } from "../../../../lib/entitlement-server";
 import { filterRecipesForVerifiedState } from "../../../../lib/recipe-safety-server";
+import { creatorDescriptionMetadata } from "../../../../lib/recipe-metadata.mjs";
+import { recipeQueryTokens, recipeSearchMatch, providerSearchStatus } from "../../../../lib/recipe-search.mjs";
+import { providerCategoryPeriods } from "../../../../lib/meal-periods.mjs";
+export const dynamic = "force-dynamic";
 
 type RawMeal = Record<string, string | null>;
 type YouTubeVideo = {
@@ -29,6 +33,7 @@ const normalize = (meal: RawMeal) => {
     id: meal.idMeal || meal.strMeal || "",
     title: meal.strMeal || "Untitled recipe",
     category: meal.strCategory || "Recipe",
+    ...providerCategoryPeriods(meal.strCategory),
     cuisine: meal.strArea || "Global",
     image: meal.strMealThumb || "",
     videoId,
@@ -64,7 +69,7 @@ const sectionLines = (description: string, start: RegExp, end: RegExp) => {
   }
   return output.slice(0, 30);
 };
-async function creatorRecipes(query: string) {
+async function creatorRecipes(query: string, onSuccess: () => void, onFailure: () => void) {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key || !query) return [];
   try {
@@ -74,10 +79,11 @@ async function creatorRecipes(query: string) {
       next: { revalidate: 21600 },
       signal: AbortSignal.timeout(12000),
     });
-    if (!searchResponse.ok) return [];
+    if (!searchResponse.ok) throw new Error('Creator discovery unavailable');
     const searchData = (await searchResponse.json()) as {
       items?: Array<{ id?: { videoId?: string } }>;
     };
+    onSuccess();
     const ids = (searchData.items || [])
       .map((item) => item.id?.videoId)
       .filter((id): id is string => !!id);
@@ -90,7 +96,7 @@ async function creatorRecipes(query: string) {
         signal: AbortSignal.timeout(12000),
       },
     );
-    if (!detailsResponse.ok) return [];
+    if (!detailsResponse.ok) throw new Error('Creator details unavailable');
     const details = (await detailsResponse.json()) as {
       items?: YouTubeVideo[];
     };
@@ -107,20 +113,7 @@ async function creatorRecipes(query: string) {
           /^(instructions|directions|method|steps)\b/i,
           /^(macros|nutrition|notes?|ingredients)\b/i,
         );
-        const macro = (name: string) =>
-          Number(
-            description.match(
-              new RegExp(
-                `${name}\\s*(?:per serve|per serving)?\\s*[:|-]?\\s*~?(\\d+(?:\\.\\d+)?)\\s*g?`,
-                `i`,
-              ),
-            )?.[1] || 0,
-          );
-        const servings = Number(
-          description.match(
-            /(?:makes|serves|servings?)\s*[:|-]?\s*(\d+)/i,
-          )?.[1] || 1,
-        );
+        const metadata = creatorDescriptionMetadata(description);
         return {
           id: `youtube-${video.id}`,
           title: (video.snippet?.title || "Creator recipe")
@@ -146,11 +139,7 @@ async function creatorRecipes(query: string) {
           creator: video.snippet?.channelTitle || "Recipe creator",
           viewCount: Number(video.statistics?.viewCount || 0),
           publishedAt: video.snippet?.publishedAt || "",
-          servings,
-          calories: macro("calories?|kcal"),
-          protein: macro("protein"),
-          carbs: macro("carbs?|carbohydrates?"),
-          fat: macro("fat"),
+          ...metadata,
         };
       })
       .filter(
@@ -161,6 +150,7 @@ async function creatorRecipes(query: string) {
           recipe.viewCount >= 10000,
       );
   } catch {
+    onFailure();
     return [];
   }
 }
@@ -236,6 +226,14 @@ export async function GET(request: Request) {
       .replace(appliancePattern, " ")
       .replace(/\s+/g, " ")
       .trim();
+    if (requestUrl.searchParams.has("q") && !recipeQueryTokens(dishQuery).length) {
+      return Response.json({ error: "Enter a dish or ingredient to search for." }, { status: 400, headers: { "cache-control": "private, no-store" } });
+    }
+    let providerSuccesses = 0, providerFailures = 0;
+    const providerJson = async (url: string) => {
+      try { const result = await json(url); providerSuccesses++; return result; }
+      catch (error) { providerFailures++; throw error; }
+    };
     const ingredientText =
       requestUrl.searchParams.get("ingredients")?.trim() || "";
     const ingredients = ingredientText
@@ -248,7 +246,7 @@ export async function GET(request: Request) {
       const catalogQueries = [...new Set([query, dishQuery].filter(Boolean))];
       const catalogResults = await Promise.all(
         catalogQueries.map((value) =>
-          json(`${base}/search.php?s=${encodeURIComponent(value)}`).catch(
+          providerJson(`${base}/search.php?s=${encodeURIComponent(value)}`).catch(
             () => ({ meals: null }),
           ),
         ),
@@ -269,14 +267,14 @@ export async function GET(request: Request) {
       ].slice(0, 6);
       const tokenSearches = await Promise.all(
         tokens.map((token) =>
-          json(`${base}/search.php?s=${encodeURIComponent(token)}`).catch(
+          providerJson(`${base}/search.php?s=${encodeURIComponent(token)}`).catch(
             () => ({ meals: null }),
           ),
         ),
       );
       const ingredientSearches = await Promise.all(
         tokens.map((token) =>
-          json(
+          providerJson(
             `${base}/filter.php?i=${encodeURIComponent(token.replace(/\s+/g, "_"))}`,
           ).catch(() => ({ meals: null })),
         ),
@@ -292,7 +290,7 @@ export async function GET(request: Request) {
       ].slice(0, 36);
       const ingredientDetails = await Promise.all(
         ingredientIds.map((id) =>
-          json(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(() => ({
+          providerJson(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(() => ({
             meals: null,
           })),
         ),
@@ -316,7 +314,7 @@ export async function GET(request: Request) {
     } else if (ingredients.length) {
       const filtered = await Promise.all(
         ingredients.map((item) =>
-          json(
+          providerJson(
             `${base}/filter.php?i=${encodeURIComponent(item.replace(/\s+/g, "_"))}`,
           ).catch(() => ({ meals: null })),
         ),
@@ -337,7 +335,7 @@ export async function GET(request: Request) {
       );
       const details = await Promise.all(
         ids.map((id) =>
-          json(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(() => ({
+          providerJson(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(() => ({
             meals: null,
           })),
         ),
@@ -372,13 +370,12 @@ export async function GET(request: Request) {
       ];
       const offset = Math.abs(page) % letters.length;
       fullMeals =
-        (await json(`${base}/search.php?f=${letters[offset]}`)).meals || [];
+        (await providerJson(`${base}/search.php?f=${letters[offset]}`)).meals || [];
     }
     const catalogRecipes = fullMeals
       .map(normalize)
       .filter(
         (recipe) =>
-          recipe.videoId &&
           recipe.ingredients.length &&
           recipe.instructions.length,
       );
@@ -397,7 +394,7 @@ export async function GET(request: Request) {
       ),
     ].slice(0, 2);
     const creatorMatches = (
-      await Promise.all(creatorQueries.map((value) => creatorRecipes(value)))
+      await Promise.all(creatorQueries.map((value) => creatorRecipes(value, () => { providerSuccesses++; }, () => { providerFailures++; })))
     )
       .flat()
       .filter(
@@ -412,17 +409,10 @@ export async function GET(request: Request) {
       [...creatorMatches, ...catalogRecipes]
         .filter(
           (recipe, index, list) =>
-            list.findIndex((item) => item.videoId === recipe.videoId) === index,
+            list.findIndex((item) => item.id === recipe.id) === index,
         )
         .map((recipe) => {
-          const title = cleanSearch(recipe.title);
-          const matchType: "exact" | "close" | "broad" =
-            !normalizedQuery || title === normalizedQuery
-              ? "exact"
-              : title.includes(normalizedQuery) ||
-                  queryTokens.every((token) => title.includes(token))
-                ? "close"
-                : "broad";
+          const matchType: "exact" | "close" | "broad" = recipeSearchMatch(recipe.title, normalizedQuery);
           return { ...recipe, matchType };
         }),
       entitlement.state,
@@ -436,26 +426,26 @@ export async function GET(request: Request) {
       close: recipes.filter((recipe) => recipe.matchType === "close").length,
       broad: recipes.filter((recipe) => recipe.matchType === "broad").length,
     };
+    const searchStatus = providerSearchStatus(providerSuccesses, providerFailures);
     return Response.json({
       recipes,
+      searchStatus,
+      warning: searchStatus === "partial" ? "Some recipe sources could not be reached. These results may be incomplete; retry to search again." : null,
       counts,
       query: query || null,
       provider: creatorMatches.length
-        ? "TheMealDB + verified public creator videos"
+        ? "TheMealDB + public creator descriptions (not independently verified)"
         : "TheMealDB",
       productionKeyConfigured: !!process.env.THEMEALDB_API_KEY,
       creatorDiscoveryConfigured: !!process.env.YOUTUBE_API_KEY,
-    });
-  } catch (error) {
+    }, { headers: { "cache-control": "private, no-store" } });
+  } catch {
     return Response.json(
       {
         recipes: [],
-        error:
-          error instanceof Error
-            ? error.message
-            : "Recipe search is temporarily unavailable.",
+        error: "Recipe search is temporarily unavailable. Please retry.",
       },
-      { status: 502 },
+      { status: 502, headers: { "cache-control": "private, no-store" } },
     );
   }
 }

@@ -10,6 +10,7 @@ const { d1, r2 } = hostingConfig;
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
+const isBrowserAcceptanceRun = process.env.FLOWHF_QA_NO_HMR === "1";
 
 const localBindingConfig = {
   main: "./worker/index.ts",
@@ -47,6 +48,10 @@ export default defineConfig(async () => {
     server: {
       host: "0.0.0.0",
       allowedHosts: ["terminal.local"],
+      // The Codex in-app browser does not expose Vite's HMR transport. Keep
+      // normal development HMR, but allow real-browser QA to run the same
+      // Cloudflare/D1 worker without a crashing @vite/client overlay.
+      ...(isBrowserAcceptanceRun ? { hmr: false } : {}),
       ...(isCodexSeatbeltSandbox ? { watch: { useFsEvents: false, usePolling: true } } : {}),
     },
     plugins: [

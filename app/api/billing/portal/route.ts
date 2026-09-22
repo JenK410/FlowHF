@@ -1,17 +1,22 @@
-import {env} from "cloudflare:workers";
-import {and,eq,inArray,isNotNull} from "drizzle-orm";
-import {getDb} from "../../../../db";
-import {profiles,subscriptions} from "../../../../db/schema";
-import {verifiedUser} from "../../../../lib/supabase-auth-server";
+import {readBoundedText} from '../../../../lib/request-admission.mjs';
+import {and,eq,inArray,isNotNull} from 'drizzle-orm';
+import {getDb} from '../../../../db';
+import {subscriptions} from '../../../../db/schema';
+import {billingIdentity,identityConfig,createBillingClient,billingFailure,stripeHostedUrl} from '../../../../lib/billing-server';
+import {BillingError,BILLING_NO_STORE} from '../../../../lib/billing-lifecycle.mjs';
 
-type BillingEnv={STRIPE_RESTRICTED_KEY?:string;STRIPE_TEST_RESTRICTED_KEY?:string};
-export async function POST(request:Request){
-  const billingEnv=env as unknown as BillingEnv;
-  const user=await verifiedUser(request);if(!user)return Response.json({error:"Sign in to manage billing."},{status:401});let customerId:string|null=null;let billingMode="live";
-  if(user){const profile=await getDb().select({id:profiles.id}).from(profiles).where(eq(profiles.authUserId,user.id)).limit(1);if(profile[0]){const row=await getDb().select({customer:subscriptions.stripeCustomerId,billingMode:subscriptions.billingMode}).from(subscriptions).where(and(eq(subscriptions.profileId,profile[0].id),inArray(subscriptions.status,["active","trialing","past_due"]),isNotNull(subscriptions.stripeCustomerId))).limit(1);customerId=row[0]?.customer||null;billingMode=row[0]?.billingMode||"live"}}
-  if(!customerId)return Response.json({error:"No active Stripe customer was found for this profile."},{status:404});
-  const key=billingMode==="test"?billingEnv.STRIPE_TEST_RESTRICTED_KEY:billingEnv.STRIPE_RESTRICTED_KEY;if(!key)return Response.json({error:"Billing management is temporarily unavailable."},{status:503});
-  const origin=new URL(request.url).origin,form=new URLSearchParams({customer:customerId,return_url:`${origin}/?billing=returned`});
-  const response=await fetch("https://api.stripe.com/v1/billing_portal/sessions",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/x-www-form-urlencoded"},body:form});const result=await response.json() as {url?:string;error?:{message?:string}};
-  if(!response.ok||!result.url)return Response.json({error:result.error?.message||"Billing management could not be opened."},{status:502});return Response.json({url:result.url});
+export async function POST(request:Request) {
+ try {
+  const identity=await billingIdentity(request);if(!identity.ok)return identity.response;
+  if((await readBoundedText(request,512)).trim()) throw new BillingError('Billing management does not accept account or customer inputs.');
+  const config=identityConfig(identity);
+  const rows=await getDb().select({customer:subscriptions.stripeCustomerId}).from(subscriptions).where(and(
+   eq(subscriptions.profileId,identity.profileId),eq(subscriptions.billingMode,config.mode),
+   inArray(subscriptions.status,['active','trialing','past_due']),isNotNull(subscriptions.stripeCustomerId)));
+  const customers=[...new Set(rows.map(row=>row.customer).filter(Boolean))];
+  if(customers.length!==1) throw new BillingError(customers.length?'Billing records need administrator review.':'No active Stripe customer was found for this account.',customers.length?409:404);
+  const result=await createBillingClient(config).request('/v1/billing_portal/sessions',new URLSearchParams({customer:customers[0]!,return_url:'https://flowhf.com/?billing=returned'}));
+  // Opening a portal does not cancel, revoke, or mutate a subscription/grant.
+  return Response.json({url:stripeHostedUrl(result.url),mode:config.mode},{headers:BILLING_NO_STORE});
+ }catch(error){return billingFailure(error);}
 }

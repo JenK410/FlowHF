@@ -39,6 +39,17 @@ yarn-error.log*
 /outputs/
 /work/
 
+# local release tooling and generated deployment artifacts
+/.site-package*/
+/*.tar.gz
+/.stripe-cli/
+/.projects/
+/.agents/
+/.claude/
+/.cursor/
+/.cursorignore
+/*.tsbuildinfo
+
 .projects/cache
 .projects/vault
 .projects/state.test.json

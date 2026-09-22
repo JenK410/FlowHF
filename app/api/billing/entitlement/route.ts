@@ -1,7 +1,9 @@
-import { resolveFlowAccess } from "../../../../lib/entitlement-server";
+import { billingIdentity,billingFailure } from "../../../../lib/billing-server";
+import {FLOW_PLUS_OFFER,BILLING_NO_STORE} from '../../../../lib/billing-lifecycle.mjs';
 
 export async function GET(request: Request) {
-  const entitlement = await resolveFlowAccess(request);
+ try {
+  const entitlement = await billingIdentity(request);
   if (!entitlement.ok) return entitlement.response;
   return Response.json({
     active: entitlement.access !== "free",
@@ -9,6 +11,7 @@ export async function GET(request: Request) {
     status: entitlement.status,
     qaPayment: entitlement.qaPayment,
     currentPeriodEnd: entitlement.currentPeriodEnd,
-    offer: { name: "Flow+", amount: 1111, currency: "USD", interval: "month" },
-  }, { headers: { "cache-control": "private, no-store" } });
+    offer: FLOW_PLUS_OFFER,
+  }, { headers: BILLING_NO_STORE });
+ } catch(error){return billingFailure(error);}
 }
