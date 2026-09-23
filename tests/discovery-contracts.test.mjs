@@ -12,7 +12,7 @@ test('store discovery accepts the actual nullable accuracy contract without inve
   assert.equal(decodeStoreDiscovery({stores:[],accuracyMeters:15}).accuracyMeters,15);
 });
 test('invalid stores and error responses cannot replace a good result',()=>{
-  for(const value of [null,{stores:'bad'},{stores:[{...store,latitude:100}]},{stores:[{...store,distance:-1}]},{stores:[{...store,name:3}]},{stores:[],error:'Provider unavailable'}]) assert.throws(()=>decodeStoreDiscovery(value));
+  for(const value of [null,{stores:'bad'},{stores:[{...store,latitude:100}]},{stores:[{...store,latitude:''}]},{stores:[{...store,longitude:null}]},{stores:[{...store,distance:-1}]},{stores:[{...store,name:3}]},{stores:[],error:'Provider unavailable'}]) assert.throws(()=>decodeStoreDiscovery(value));
 });
 test('recipe discovery preserves attribution and optional data without fabricated macros or video',()=>{
   const decoded=decodeRecipeDiscovery({recipes:[{...recipe,creator:'QA creator',matchType:'exact',servings:2}]}).recipes[0];
