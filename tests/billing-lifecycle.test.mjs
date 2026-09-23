@@ -124,3 +124,8 @@ test('Money UI/server source guards preserve Reveal first and independent mode a
  assert.match(receiptRoute,/invoice\?\.status==='paid' && invoice\.paid!==false/);
  assert.match(guard,/serverAccessFromRecords\(\{profileId,grants,subscriptions:paidRows\}\)/);
 });
+test('stale client entitlement revalidation returns to the requested premium screen',async()=>{const page=await readFile(new URL('../app/page.tsx',import.meta.url),'utf8');
+ assert.match(page,/premiumReturnRef\.current = screen/);
+ assert.match(page,/premiumReturnRef\.current = s/);
+ assert.match(page,/screen === "subscribe"[\s\S]*hasActiveSubscription\(data\)[\s\S]*history\.replaceState\(\{ flowScreen: destination \}/);
+});

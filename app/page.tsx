@@ -1077,6 +1077,7 @@ export default function FlowFitness() {
   };
   useEffect(()=>()=>saveQueueRef.current?.close(),[]);
   const [entitlementReady, setEntitlementReady] = useState(false);
+  const premiumReturnRef = useRef<Screen>("home");
   const restoredUserRef = useRef<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(
     null,
@@ -1388,11 +1389,32 @@ export default function FlowFitness() {
       !hasActiveSubscription(data) &&
       lockedScreens.includes(screen)
     ) {
+      premiumReturnRef.current = screen;
       history.replaceState({ flowScreen: "subscribe" }, "");
       setScreen("subscribe");
     }
   }, [
     data.resultsGenerated,
+    data.subscriptionStatus,
+    data.subscriptionCheckedAt,
+    entitlementReady,
+    loaded,
+    screen,
+  ]);
+  useEffect(() => {
+    if (
+      loaded &&
+      entitlementReady &&
+      screen === "subscribe" &&
+      hasActiveSubscription(data)
+    ) {
+      const destination = premiumReturnRef.current;
+      premiumReturnRef.current = "home";
+      history.replaceState({ flowScreen: destination }, "");
+      setScreen(destination);
+      window.scrollTo(0, 0);
+    }
+  }, [
     data.subscriptionStatus,
     data.subscriptionCheckedAt,
     entitlementReady,
@@ -1407,6 +1429,7 @@ export default function FlowFitness() {
       data.resultsGenerated &&
       (!entitlementReady || !hasActiveSubscription(data))
     ) {
+      premiumReturnRef.current = s;
       s = "subscribe";
     }
     history.pushState({ flowScreen: s }, "");
