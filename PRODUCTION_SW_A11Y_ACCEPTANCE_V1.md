@@ -3,8 +3,8 @@
 ## Target
 
 - Site: `https://flowhf.com/`
-- Intended deployed candidate: v111 / `c127eb6efdd3a25ebea1e39a075d92630ec1ca73`
-- Browser used: Codex in-app browser on Windows
+- Current deployed candidate: v122 / `bfea5d13f90c5240d2bad3999a2422cb24135f28`
+- Browsers used: Codex in-app browser and connected Chrome on Windows
 - Date: 2026-09-23 (America/Chicago)
 - Source, deployment, grants, subscriptions, payments, and database were not changed.
 
@@ -37,7 +37,7 @@ The test does not claim WCAG certification; it is a targeted production acceptan
 
 | Check | Result | Evidence / blocker |
 | --- | --- | --- |
-| Browser is controlled by production service worker | BLOCKED | The Codex in-app browser reported no Service Worker controller and did not expose Cache Storage. |
+| Browser is controlled by production service worker | BLOCKED | Both browser automation runtimes deliberately remove `navigator.serviceWorker` from their inspection scope. This is not evidence that production lacks a controller. |
 | Cache names and entries before/after private API use | BLOCKED | Cache Storage is unavailable in this browser target, so absence from browser caches cannot be proved here. |
 | Public assets may cache while authenticated/private APIs do not | BLOCKED | Requires a production browser exposing Service Worker and Cache Storage inspection. |
 | Reload/offline does not serve stale authenticated JSON | BLOCKED | Offline/Service Worker lifecycle cannot be exercised in this browser target. |
@@ -49,7 +49,9 @@ The test does not claim WCAG certification; it is a targeted production acceptan
 ## Relevant errors and limitations
 
 - The in-app browser exposes production DOM/accessibility semantics but not Service Worker/Cache Storage inspection.
-- Two attempts to bind the existing external Chrome FlowHF tab timed out, so the Chrome Service Worker/Cache Storage gate could not be executed in this task.
+- A connected Chrome FlowHF tab was opened successfully on production, but its inspection scope also removed Service Worker and Cache Storage APIs.
+- Direct navigation to Chrome's internal service-worker inspection surface was rejected by the browser security policy. No workaround, raw CDP access, or alternate internal surface was attempted.
+- The unrelated-cache sentinel, namespace cleanup, and offline authenticated-response tests therefore remain honestly blocked rather than inferred from source or headers.
 - The authenticated browser session is QA-PAYMENT, not QA-FREE.
 - Browser-level API inspection was blocked, but the supported Sites read-only database viewer established the authoritative entitlement source without exposing secrets or changing rows.
 - No source test is substituted for missing browser Service Worker proof.
@@ -57,4 +59,4 @@ The test does not claim WCAG certification; it is a targeted production acceptan
 
 ## Gate result
 
-**PARTIAL / BLOCKED.** Targeted accessibility acceptance and Clear Device server-survival behavior passed. Service-worker cache privacy remains blocked by browser capability, and the available authenticated account is QA-PAYMENT rather than the requested QA-FREE account.
+**PARTIAL / BLOCKED.** Targeted accessibility acceptance and Clear Device server-survival behavior passed. Service-worker cache privacy remains blocked by enforced browser-inspection limits. The production QA-PAYMENT session remains authenticated and isolated; no cache PASS is inferred.

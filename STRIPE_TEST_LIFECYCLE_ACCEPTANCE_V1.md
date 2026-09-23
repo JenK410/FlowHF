@@ -49,7 +49,17 @@ No duplicate subscription row, QA grant, or cross-account entitlement appeared.
 | Flow+ feature remains accessible after cancellation | PASS | QA-PAYMENT opened the full Meal Plan surface without a paywall after cancellation. |
 | Paid-through access survives refresh | PASS | A full reload restored the signed-in QA-PAYMENT account; Profile still showed Flow+ active and premium navigation remained present. |
 | Account data survives cancellation | PASS | Saved plan, preferences, zero-workout baseline, and account identity remained intact. |
-| Cancellation status is disclosed inside FlowHF Profile | FAIL | FlowHF shows only `Flow+ active · $11.11 per month`; it does not show the scheduled cancellation date or paid-through end date. Stripe's portal shows the accurate pending-cancellation state. |
+| Cancellation status is disclosed inside FlowHF Profile | PASS | Production Profile now shows `Flow+ active until October 23, 2026 · cancellation scheduled`, while premium access remains available. |
+
+## Production repair verification
+
+- Version 122 deployed the server-backed cancellation lifecycle repair to the existing public FlowHF site.
+- The additive D1 migrations preserve all existing subscription and account data while adding `cancel_at_period_end` and `cancel_at` lifecycle fields.
+- Stripe TEST uses an explicit future `cancel_at` timestamp for this flexible-billing subscription even though `cancel_at_period_end` is false. FlowHF now supports both Stripe representations.
+- A metadata-only TEST subscription refresh emitted a new authoritative webhook; it did not change price, payment, cancellation date, or access.
+- Production D1 now records `status=active`, `cancel_at_period_end=1`, and `cancel_at=2026-10-23T05:12:50.000Z` for the one owned TEST subscription.
+- Live browser verification at `https://flowhf.com/` confirmed the Profile message and the continuing Flow+ account state.
+- Regression gate: 549 tests passed, 0 failed, 0 skipped; TypeScript and the production build passed.
 
 ## Not executed / blockers
 
@@ -60,4 +70,4 @@ No duplicate subscription row, QA grant, or cross-account entitlement appeared.
 
 ## Gate result
 
-**PARTIAL PASS.** TEST cancellation, server persistence, webhook ingestion, refresh persistence, and paid-through Flow+ access passed. Accurate pending-cancellation messaging inside FlowHF Profile is still missing. Expiration, downgrade, and resubscription remain time/test-clock blocked.
+**PASS for the presently executable lifecycle.** TEST cancellation, server persistence, webhook ingestion, refresh persistence, paid-through Flow+ access, and accurate in-app cancellation disclosure passed. Expiration, downgrade, and resubscription remain time/test-clock blocked until the scheduled end or a compatible Stripe TEST Clock is available.

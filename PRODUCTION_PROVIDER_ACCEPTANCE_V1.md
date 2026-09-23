@@ -20,7 +20,7 @@ The same surface stated that the estimate is editable and that the user should c
 | Disclosure before transmission | PASS | Provider destination, retention-policy warning, sensitive-information warning, and review requirement are presented alongside the file control before selection. |
 | Cancel before upload prevents send | PASS | Closing the logger before file selection removed the analysis control; no request-triggering change event occurred. |
 | Result is editable before save | PASS | Dish name, ingredients, servings, calories, protein, carbohydrates, fat, macro source, and note are editable; final save is disabled while the required name is blank. |
-| Live provider request/response | BLOCKED | The user explicitly authorized the non-personal `public/recipe-visuals/simple-chicken-rice.png` test image for FlowHF/OpenRouter. Two bounded file-chooser attempts failed while the browser was setting the local file, before FlowHF confirmed receipt or returned an analysis. No further retry was made to avoid an ambiguous duplicate request. |
+| Live provider request/response | BLOCKED | The user explicitly authorized the non-personal `public/recipe-visuals/simple-chicken-rice.png` test image for FlowHF/OpenRouter. Two earlier attempts and one final attempt with refreshed browser file-upload tooling all timed out inside `DOM.setFileInputFiles`, before FlowHF confirmed receipt or returned an analysis. No additional retry was made to avoid an ambiguous duplicate request. |
 
 ## Focused regression evidence
 
@@ -46,4 +46,4 @@ Covered executable behaviors include:
 
 ## Gate result
 
-**PARTIAL PASS / TOOLING BLOCKED.** Pre-transmission disclosure, cancel-without-send behavior, editable review controls, and all 36 focused provider-boundary regressions passed. The specific non-personal image upload was authorized, but the in-app browser file chooser timed out twice before FlowHF confirmed file receipt. Live provider transmission and returned-result inspection therefore remain blocked by the browser harness, not failed product evidence.
+**PARTIAL PASS / TOOLING BLOCKED.** Pre-transmission disclosure, cancel-without-send behavior, editable review controls, and all 36 focused provider-boundary regressions passed. The specific non-personal image upload was authorized, but the browser file chooser still timed out before FlowHF confirmed file receipt. Live provider transmission and returned-result inspection therefore remain blocked by the browser harness, not failed product evidence.
