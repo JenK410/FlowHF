@@ -9738,11 +9738,13 @@ function Meals({
     prefs.pantryOnly !== false
       ? pantryExactVideoMeals
       : compatibleVideoMeals;
-  const safeDiscoveredRecipe = (recipe: LiveVideoRecipe) =>
-    recipeCanEnterPlan(recipe) &&
+  const compatibleDiscoveredRecipe = (recipe: LiveVideoRecipe) =>
     validateRecipe(recipe, restrictionProfile).allowed &&
     recipeApplianceCompatible(recipe, selectedAppliances) &&
     (!["keto", "Keto"].includes(String(prefs.macroApproach || prefs.dietPattern)) || ketoCompatible({ title: recipe.title, required: recipe.ingredientNames }));
+  const safeDiscoveredRecipe = (recipe: LiveVideoRecipe) =>
+    compatibleDiscoveredRecipe(recipe) && recipeCanEnterPlan(recipe);
+  const compatibleRecipeSearchResults = recipeSearchResults.filter(compatibleDiscoveredRecipe);
   const safeRecipeSearchResults = recipeSearchResults.filter(safeDiscoveredRecipe);
   const safeTrendingRecipes = trendingRecipes.filter(safeDiscoveredRecipe);
   const trendLabel = (recipe: LiveVideoRecipe) => {
@@ -12147,12 +12149,14 @@ function Meals({
                 <p>
                   {recipeSearchPending
                     ? "Checking titles, ingredients, diet, and safety rules…"
-                    : `${safeRecipeSearchResults.length} of ${recipeSearchResults.length} results have complete measured recipes and fit your current safety and dietary settings.`}
+                    : `${safeRecipeSearchResults.length} of ${compatibleRecipeSearchResults.length} compatible results are complete enough to add to a plan. All displayed results fit your current safety and dietary settings.`}
                 </p>
               </div>
               {!recipeSearchPending && (
                 <div className="recipe-result-grid">
-                  {safeRecipeSearchResults.slice(0, 12).map((recipe) => (
+                  {compatibleRecipeSearchResults.slice(0, 12).map((recipe) => {
+                    const completeness=recipeCompleteness(recipe);
+                    return (
                     <article key={recipe.id}>
                       <img
                         src={recipe.image}
@@ -12166,28 +12170,55 @@ function Meals({
                         </small>
                         <b>{recipe.title}</b>
                         <span>
-                          {recipe.ingredients.length} listed ingredients ·{" "}
+                          {measuredIngredientCount(recipe)} measured ingredients ·{" "}
                           {recipe.videoId ? "video included" : "written recipe"}
                         </span>
+                        <button
+                          onClick={() =>
+                            setActiveRecipe({
+                              meal: recipe.title,
+                              day: selectedMealDay,
+                              slot: 0,
+                              dateLabel: "Recipe search",
+                              recipeId: recipe.id,
+                            })
+                          }
+                        >
+                          Review recipe details
+                        </button>
                         {recipePeriodControl(recipe)}
-                        <button onClick={() => addSearchedRecipe(recipe)}>
+                        <button
+                          onClick={() => addSearchedRecipe(recipe)}
+                          disabled={!completeness.complete}
+                          title={completeness.complete ? undefined : completeness.reason}
+                        >
                           {requestedRecipeTitle === recipe.title
                             ? "✓ Added to selected day"
-                            : "Add this recipe + its missing groceries"}
+                            : completeness.complete
+                              ? "Add this recipe + its missing groceries"
+                              : "Complete recipe before adding"}
                         </button>
+                        <a href={recipe.sourceUrl} target="_blank" rel="noreferrer">
+                          Original source ↗
+                        </a>
+                        {!completeness.complete && (
+                          <small className="recipe-completeness-note">
+                            {completeness.reason} You can review the source or import a complete version; Flow will not invent the missing information.
+                          </small>
+                        )}
                       </div>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {!liveRecipesLoading &&
                 recipeSearchResults.length > 0 &&
-                safeRecipeSearchResults.length === 0 && (
+                compatibleRecipeSearchResults.length === 0 && (
                   <p className="no-safe-search-result">
-                    Recipes were found, but none has complete measured
-                    ingredients, a confirmed yield, a complete method, and a
-                    match for every active safety and dietary rule. Try another
-                    result or add the missing information manually.
+                    Recipes were found, but none matched every active safety,
+                    dietary, and appliance rule. Try a different search or edit
+                    your preferences.
                   </p>
                 )}
             </section>
