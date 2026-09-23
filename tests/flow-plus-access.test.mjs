@@ -82,8 +82,27 @@ test("inactive and expired subscriptions cannot satisfy premium access", async (
 });
 
 test("migration is additive and preserves profiles, plans and subscriptions", async () => {
-  const migration = await read("../drizzle/0002_flow_plus_access.sql");
+  const [migration, cancellationMigration] = await Promise.all([
+    read("../drizzle/0002_flow_plus_access.sql"),
+    read("../drizzle/0004_subscription_cancellation_state.sql"),
+  ]);
   assert.match(migration, /CREATE TABLE `access_grants`/);
   assert.match(migration, /ALTER TABLE `subscriptions` ADD `billing_mode`/);
   assert.doesNotMatch(migration, /DROP TABLE|DELETE FROM|TRUNCATE/i);
+  assert.match(cancellationMigration, /ALTER TABLE `subscriptions` ADD `cancel_at_period_end`/);
+  assert.doesNotMatch(cancellationMigration, /CREATE TABLE|DROP TABLE|DELETE FROM|TRUNCATE/i);
+});
+
+test("scheduled cancellation remains active and is disclosed with its service end date", async () => {
+  const [page, entitlement, checkout, schema] = await Promise.all([
+    read("../app/page.tsx"),
+    read("../app/api/billing/entitlement/route.ts"),
+    read("../app/api/billing/checkout/route.ts"),
+    read("../db/schema.ts"),
+  ]);
+  assert.match(schema, /cancelAtPeriodEnd: integer\("cancel_at_period_end"/);
+  assert.match(entitlement, /cancelAtPeriodEnd: entitlement\.cancelAtPeriodEnd/);
+  assert.match(checkout, /cancelAtPeriodEnd:entitlement\.cancelAtPeriodEnd/);
+  assert.match(page, /Flow\+ active until/);
+  assert.match(page, /cancellation scheduled/);
 });

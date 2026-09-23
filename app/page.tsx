@@ -464,6 +464,8 @@ type Saved = {
   subscriptionTier?: "flowhf-monthly";
   subscriptionAccess?: "free" | "paid" | "qa";
   subscriptionCheckedAt?: string;
+  subscriptionCurrentPeriodEnd?: string | null;
+  subscriptionCancelAtPeriodEnd?: boolean;
   privacyConsent?: boolean;
 };
 
@@ -1292,6 +1294,8 @@ export default function FlowFitness() {
               accessResponse.ok && access.active ? "flowhf-monthly" : undefined,
             subscriptionAccess:access.access,
             subscriptionCheckedAt: new Date().toISOString(),
+            subscriptionCurrentPeriodEnd: access.currentPeriodEnd,
+            subscriptionCancelAtPeriodEnd: access.cancelAtPeriodEnd,
             lastReceipt: receipt,
           }));
           if (accessResponse.ok && access.active) {
@@ -1322,6 +1326,8 @@ export default function FlowFitness() {
             subscriptionTier: result.active ? "flowhf-monthly" : undefined,
             subscriptionAccess: result.access || "free",
             subscriptionCheckedAt: new Date().toISOString(),
+            subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
+            subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
           }));
       } catch {
         if (!canceled && frameRef.current.matches(accessFrame))
@@ -1331,6 +1337,8 @@ export default function FlowFitness() {
             subscriptionTier: undefined,
             subscriptionAccess: "free",
             subscriptionCheckedAt: new Date().toISOString(),
+            subscriptionCurrentPeriodEnd: null,
+            subscriptionCancelAtPeriodEnd: false,
           }));
       } finally {
         if (!canceled && frameRef.current.matches(accessFrame)) setEntitlementReady(true);
@@ -1528,12 +1536,17 @@ export default function FlowFitness() {
               subscriptionTier: "flowhf-monthly",
               subscriptionAccess:access.access,
               subscriptionCheckedAt: new Date().toISOString(),
+              subscriptionCurrentPeriodEnd: access.currentPeriodEnd,
+              subscriptionCancelAtPeriodEnd: access.cancelAtPeriodEnd,
             }
           : {
               ...next,
               subscriptionStatus: "none",
               subscriptionTier: undefined,
+              subscriptionAccess: "free",
               subscriptionCheckedAt: new Date().toISOString(),
+              subscriptionCurrentPeriodEnd: null,
+              subscriptionCancelAtPeriodEnd: false,
             };
       }
       const owned = {
@@ -4241,6 +4254,8 @@ function SubscriptionGate({
           subscriptionTier: "flowhf-monthly",
           subscriptionAccess: result.access || "paid",
           subscriptionCheckedAt: new Date().toISOString(),
+          subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
+          subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
         }));
         onUnlocked();
         return;
@@ -4291,6 +4306,8 @@ function SubscriptionGate({
         error?: string;
         alreadyActive?: boolean;
         access?: "paid" | "qa";
+        currentPeriodEnd?: string | null;
+        cancelAtPeriodEnd?: boolean;
         accountRequired?: boolean;
       };
       if(!currentBilling()) return;
@@ -4307,6 +4324,8 @@ function SubscriptionGate({
           subscriptionTier: "flowhf-monthly",
           subscriptionAccess: result.access || "qa",
           subscriptionCheckedAt: new Date().toISOString(),
+          subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
+          subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
         }));
         onUnlocked();
         return;
@@ -13861,7 +13880,11 @@ function Profile({
               {data.subscriptionAccess === "qa"
                 ? "QA access · server verified"
                 : data.subscriptionStatus === "active"
-                  ? "Flow+ active · $11.11 per month"
+                  ? data.subscriptionCancelAtPeriodEnd &&
+                    data.subscriptionCurrentPeriodEnd &&
+                    Number.isFinite(Date.parse(data.subscriptionCurrentPeriodEnd))
+                    ? `Flow+ active until ${new Date(data.subscriptionCurrentPeriodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })} · cancellation scheduled`
+                    : "Flow+ active · $11.11 per month"
                   : "Free Flow · upgrade whenever you are ready"}
             </small>
           </span>

@@ -90,6 +90,9 @@ export const subscriptions = sqliteTable(
       .default("live"),
     status: text("status").notNull().default("none"),
     currentPeriodEnd: text("current_period_end"),
+    cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" })
+      .notNull()
+      .default(false),
     createdAt: text("created_at")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

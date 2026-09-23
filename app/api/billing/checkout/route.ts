@@ -11,7 +11,7 @@ export async function POST(request:Request) {
   const raw=await readBoundedText(request,512);if(new TextEncoder().encode(raw).length>512) throw new BillingError('Checkout request is too large.',413);
   let payload;try{payload=JSON.parse(raw);}catch{throw new BillingError('Choose the monthly Flow+ membership.');}
   assertCheckoutAction(payload);
-  if(entitlement.access!=='free') return Response.json({alreadyActive:true,access:entitlement.access},{headers:BILLING_NO_STORE});
+  if(entitlement.access!=='free') return Response.json({alreadyActive:true,access:entitlement.access,currentPeriodEnd:entitlement.currentPeriodEnd,cancelAtPeriodEnd:entitlement.cancelAtPeriodEnd},{headers:BILLING_NO_STORE});
   const config=identityConfig(entitlement,true),client=createBillingClient(config);
   const price=await client.request(`/v1/prices/${encodeURIComponent(config.priceId!)}?expand%5B%5D=product`);
   assertCanonicalPrice(price,config);
