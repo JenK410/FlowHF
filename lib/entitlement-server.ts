@@ -14,6 +14,7 @@ type Identity = {
   qaPayment: boolean;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
 };
 export type EntitlementResult =
   | ({ ok: true } & Identity)
@@ -75,13 +76,13 @@ async function resolveVerifiedAccess(request: Request): Promise<EntitlementResul
   // entitlement administrator. It is never accepted from client state.
   if (isFlowHFOwner(user)) return {
     ok: true, userId: user.id, profileId, state, access: "qa", status: "qa",
-    qaPayment: false, currentPeriodEnd: null, cancelAtPeriodEnd: false,
+    qaPayment: false, currentPeriodEnd: null, cancelAtPeriodEnd: false, cancelAt: null,
   };
 
   const [grants, paidRows] = await Promise.all([
     db.select({ profileId:accessGrants.profileId,kind: accessGrants.kind, expiresAt: accessGrants.expiresAt })
       .from(accessGrants).where(eq(accessGrants.profileId, profileId)),
-    db.select({ profileId:subscriptions.profileId,billingMode:subscriptions.billingMode,status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd, cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd })
+    db.select({ profileId:subscriptions.profileId,billingMode:subscriptions.billingMode,status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd, cancelAtPeriodEnd: subscriptions.cancelAtPeriodEnd, cancelAt: subscriptions.cancelAt })
       .from(subscriptions).where(eq(subscriptions.profileId, profileId)),
   ]);
   const authority=serverAccessFromRecords({profileId,grants,subscriptions:paidRows});

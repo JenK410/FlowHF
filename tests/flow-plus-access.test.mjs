@@ -82,15 +82,18 @@ test("inactive and expired subscriptions cannot satisfy premium access", async (
 });
 
 test("migration is additive and preserves profiles, plans and subscriptions", async () => {
-  const [migration, cancellationMigration] = await Promise.all([
+  const [migration, cancellationMigration, cancellationDateMigration] = await Promise.all([
     read("../drizzle/0002_flow_plus_access.sql"),
     read("../drizzle/0004_subscription_cancellation_state.sql"),
+    read("../drizzle/0005_subscription_cancel_at.sql"),
   ]);
   assert.match(migration, /CREATE TABLE `access_grants`/);
   assert.match(migration, /ALTER TABLE `subscriptions` ADD `billing_mode`/);
   assert.doesNotMatch(migration, /DROP TABLE|DELETE FROM|TRUNCATE/i);
   assert.match(cancellationMigration, /ALTER TABLE `subscriptions` ADD `cancel_at_period_end`/);
   assert.doesNotMatch(cancellationMigration, /CREATE TABLE|DROP TABLE|DELETE FROM|TRUNCATE/i);
+  assert.match(cancellationDateMigration, /ALTER TABLE `subscriptions` ADD `cancel_at`/);
+  assert.doesNotMatch(cancellationDateMigration, /CREATE TABLE|DROP TABLE|DELETE FROM|TRUNCATE/i);
 });
 
 test("scheduled cancellation remains active and is disclosed with its service end date", async () => {

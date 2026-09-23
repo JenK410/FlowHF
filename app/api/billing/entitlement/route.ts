@@ -12,6 +12,7 @@ export async function GET(request: Request) {
     qaPayment: entitlement.qaPayment,
     currentPeriodEnd: entitlement.currentPeriodEnd,
     cancelAtPeriodEnd: entitlement.cancelAtPeriodEnd,
+    cancelAt: entitlement.cancelAt,
     offer: FLOW_PLUS_OFFER,
   }, { headers: BILLING_NO_STORE });
  } catch(error){return billingFailure(error);}

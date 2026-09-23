@@ -466,6 +466,7 @@ type Saved = {
   subscriptionCheckedAt?: string;
   subscriptionCurrentPeriodEnd?: string | null;
   subscriptionCancelAtPeriodEnd?: boolean;
+  subscriptionCancelAt?: string | null;
   privacyConsent?: boolean;
 };
 
@@ -1296,6 +1297,7 @@ export default function FlowFitness() {
             subscriptionCheckedAt: new Date().toISOString(),
             subscriptionCurrentPeriodEnd: access.currentPeriodEnd,
             subscriptionCancelAtPeriodEnd: access.cancelAtPeriodEnd,
+            subscriptionCancelAt: access.cancelAt,
             lastReceipt: receipt,
           }));
           if (accessResponse.ok && access.active) {
@@ -1328,6 +1330,7 @@ export default function FlowFitness() {
             subscriptionCheckedAt: new Date().toISOString(),
             subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
             subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
+            subscriptionCancelAt: result.cancelAt,
           }));
       } catch {
         if (!canceled && frameRef.current.matches(accessFrame))
@@ -1339,6 +1342,7 @@ export default function FlowFitness() {
             subscriptionCheckedAt: new Date().toISOString(),
             subscriptionCurrentPeriodEnd: null,
             subscriptionCancelAtPeriodEnd: false,
+            subscriptionCancelAt: null,
           }));
       } finally {
         if (!canceled && frameRef.current.matches(accessFrame)) setEntitlementReady(true);
@@ -1538,6 +1542,7 @@ export default function FlowFitness() {
               subscriptionCheckedAt: new Date().toISOString(),
               subscriptionCurrentPeriodEnd: access.currentPeriodEnd,
               subscriptionCancelAtPeriodEnd: access.cancelAtPeriodEnd,
+              subscriptionCancelAt: access.cancelAt,
             }
           : {
               ...next,
@@ -1547,6 +1552,7 @@ export default function FlowFitness() {
               subscriptionCheckedAt: new Date().toISOString(),
               subscriptionCurrentPeriodEnd: null,
               subscriptionCancelAtPeriodEnd: false,
+              subscriptionCancelAt: null,
             };
       }
       const owned = {
@@ -4256,6 +4262,7 @@ function SubscriptionGate({
           subscriptionCheckedAt: new Date().toISOString(),
           subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
           subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
+          subscriptionCancelAt: result.cancelAt,
         }));
         onUnlocked();
         return;
@@ -4308,6 +4315,7 @@ function SubscriptionGate({
         access?: "paid" | "qa";
         currentPeriodEnd?: string | null;
         cancelAtPeriodEnd?: boolean;
+        cancelAt?: string | null;
         accountRequired?: boolean;
       };
       if(!currentBilling()) return;
@@ -4326,6 +4334,7 @@ function SubscriptionGate({
           subscriptionCheckedAt: new Date().toISOString(),
           subscriptionCurrentPeriodEnd: result.currentPeriodEnd,
           subscriptionCancelAtPeriodEnd: result.cancelAtPeriodEnd,
+          subscriptionCancelAt: result.cancelAt,
         }));
         onUnlocked();
         return;
@@ -13881,9 +13890,9 @@ function Profile({
                 ? "QA access · server verified"
                 : data.subscriptionStatus === "active"
                   ? data.subscriptionCancelAtPeriodEnd &&
-                    data.subscriptionCurrentPeriodEnd &&
-                    Number.isFinite(Date.parse(data.subscriptionCurrentPeriodEnd))
-                    ? `Flow+ active until ${new Date(data.subscriptionCurrentPeriodEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })} · cancellation scheduled`
+                    (data.subscriptionCancelAt || data.subscriptionCurrentPeriodEnd) &&
+                    Number.isFinite(Date.parse(data.subscriptionCancelAt || data.subscriptionCurrentPeriodEnd!))
+                    ? `Flow+ active until ${new Date(data.subscriptionCancelAt || data.subscriptionCurrentPeriodEnd!).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })} · cancellation scheduled`
                     : "Flow+ active · $11.11 per month"
                   : "Free Flow · upgrade whenever you are ready"}
             </small>
