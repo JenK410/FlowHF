@@ -19,6 +19,7 @@ import {createMediaLifetime,confirmExternalMedia} from '../lib/media-lifetime.mj
 import { SESSION_LENGTHS, exerciseArea, estimateWorkoutSeconds, personalizeExercises } from "../lib/workout-personalization.mjs";
 import { ingredientCategory, isFlavorIngredient, normalizeIngredient } from "../lib/ingredient-taxonomy.mjs";
 import { scaleIngredientLine } from "../lib/ingredient-quantity.mjs";
+import { measuredIngredientCount, recipeCanEnterPlan, recipeCompleteness } from "../lib/recipe-completeness.mjs";
 import { buildGroceryBasket, priceGroceryBasket, groceryIsChecked, toggleGroceryChecked } from "../lib/grocery-basket.mjs";
 import { normalizeRecipeMetadata, parseRecipeYield, resolveRecipeIdentity, captureScheduledRecipeSources } from "../lib/recipe-metadata.mjs";
 import { createWorkoutClock, tickWorkoutClock, pauseWorkoutClock, changeWorkoutClockPhase, workoutClockRemaining, adjustWorkoutClock, workoutClockDraft, canRestoreWorkoutDraft } from "../lib/workout-clock.mjs";
@@ -8085,12 +8086,7 @@ function Meals({
         throw new Error(
           result.error || "Trend discovery is temporarily unavailable.",
         );
-      const complete = (result.recipes || []).filter(
-        (recipe) =>
-          recipe.ingredients.length >= 2 &&
-          recipe.instructions.length >= 2 &&
-          !!recipe.sourceUrl,
-      );
+      const complete = (result.recipes || []).filter(recipeCanEnterPlan);
       setTrendingRecipes(complete);
       setLiveRecipes((current) =>
         [...complete, ...current].filter(
@@ -8315,7 +8311,7 @@ function Meals({
     (recipe, index, list) =>
       list.findIndex((item) => item.id === recipe.id) === index,
   );
-  const remoteMealOptions = availableRemoteRecipes.map((recipe) => ({
+  const remoteMealOptions = availableRemoteRecipes.filter(recipeCanEnterPlan).map((recipe) => ({
     title: recipe.title,
     diets: [] as string[], // Unknown classifications are not five fabricated dietary badges.
     required: recipe.ingredientNames,
@@ -9743,6 +9739,7 @@ function Meals({
       ? pantryExactVideoMeals
       : compatibleVideoMeals;
   const safeDiscoveredRecipe = (recipe: LiveVideoRecipe) =>
+    recipeCanEnterPlan(recipe) &&
     validateRecipe(recipe, restrictionProfile).allowed &&
     recipeApplianceCompatible(recipe, selectedAppliances) &&
     (!["keto", "Keto"].includes(String(prefs.macroApproach || prefs.dietPattern)) || ketoCompatible({ title: recipe.title, required: recipe.ingredientNames }));
@@ -9858,6 +9855,8 @@ function Meals({
 
   const addSearchedRecipe = (recipe: LiveVideoRecipe) => {
     try {
+      const completeness=recipeCompleteness(recipe);
+      if(!completeness.complete) throw new Error(completeness.reason);
       const declared = declaredMealPeriods(recipe);
       const chosen = recipePeriodDrafts[recipe.id] || (declared.length === 1 ? declared[0] : '');
       if (!chosen) throw new Error('Choose the meal period for this recipe before adding it. Flow will not guess from its name.');
@@ -12148,7 +12147,7 @@ function Meals({
                 <p>
                   {recipeSearchPending
                     ? "Checking titles, ingredients, diet, and safety rules…"
-                    : `${safeRecipeSearchResults.length} of ${recipeSearchResults.length} results fit your current safety and dietary settings.`}
+                    : `${safeRecipeSearchResults.length} of ${recipeSearchResults.length} results have complete measured recipes and fit your current safety and dietary settings.`}
                 </p>
               </div>
               {!recipeSearchPending && (
@@ -12185,10 +12184,10 @@ function Meals({
                 recipeSearchResults.length > 0 &&
                 safeRecipeSearchResults.length === 0 && (
                   <p className="no-safe-search-result">
-                    Recipes were found, but none can enter the plan without
-                    breaking a current allergy, eating-style, household, keto,
-                    or appliance rule. Adjust the relevant setting or search
-                    another dish.
+                    Recipes were found, but none has complete measured
+                    ingredients, a confirmed yield, a complete method, and a
+                    match for every active safety and dietary rule. Try another
+                    result or add the missing information manually.
                   </p>
                 )}
             </section>
@@ -12241,7 +12240,7 @@ function Meals({
                     </small>
                     <h4>{recipe.title}</h4>
                     <p>
-                      {recipe.ingredients.length} measured ingredients ·{" "}
+                      {measuredIngredientCount(recipe)} measured ingredients ·{" "}
                       {recipe.instructions.length} steps ·{" "}
                       {recipe.servings || "Yield not listed"}{" "}
                       {recipe.servings ? "servings" : ""}
