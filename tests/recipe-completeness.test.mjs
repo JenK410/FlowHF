@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measuredIngredientCount,recipeCanEnterPlan,recipeCompleteness} from '../lib/recipe-completeness.mjs';
+import {hasAttributedRecipeSource,measuredIngredientCount,recipeCanEnterPlan,recipeCompleteness} from '../lib/recipe-completeness.mjs';
 
 const complete=(changes={})=>({title:'Ground Turkey and Sweet Potato Bowls',sourceUrl:'https://example.com/recipe',servings:4,
   ingredients:['1 lb ground turkey','2 medium sweet potatoes','1 tbsp olive oil','1 tsp smoked paprika','Salt to taste'],
@@ -37,5 +37,13 @@ test('to-taste and optional ingredients remain valid while unknown required amou
 
 test('missing source or complete method fails closed',()=>{
   assert.equal(recipeCanEnterPlan(complete({sourceUrl:''})),false);
+  assert.equal(recipeCanEnterPlan(complete({sourceUrl:'https://flowhf.com/'})),false);
+  assert.equal(recipeCanEnterPlan(complete({sourceUrl:'https://recipes.flowhf.com/item'})),false);
   assert.equal(recipeCanEnterPlan(complete({instructions:['Cook it.']})),false);
+});
+
+test('only a secure external URL counts as creator attribution',()=>{
+  assert.equal(hasAttributedRecipeSource('https://example.com/recipe'),true);
+  for(const value of ['', 'not a url', 'http://example.com/recipe', 'https://flowhf.com/', 'https://recipes.flowhf.com/item'])
+    assert.equal(hasAttributedRecipeSource(value),false);
 });

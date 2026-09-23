@@ -8,6 +8,8 @@ test('compatible incomplete search results remain inspectable but cannot enter p
   assert.match(source,/compatibleRecipeSearchResults\.slice\(0, 12\)\.map/);
   assert.match(source,/Review recipe details/);
   assert.match(source,/Original source ↗/);
+  assert.match(source,/hasAttributedRecipeSource\(recipe\.sourceUrl\)/);
+  assert.match(source,/Original creator source not available/);
   assert.match(source,/disabled=\{!completeness\.complete\}/);
   assert.match(source,/Complete recipe before adding/);
   assert.match(source,/Flow will not invent the missing information/);

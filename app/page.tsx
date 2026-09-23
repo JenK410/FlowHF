@@ -19,7 +19,7 @@ import {createMediaLifetime,confirmExternalMedia} from '../lib/media-lifetime.mj
 import { SESSION_LENGTHS, exerciseArea, estimateWorkoutSeconds, personalizeExercises } from "../lib/workout-personalization.mjs";
 import { ingredientCategory, isFlavorIngredient, normalizeIngredient } from "../lib/ingredient-taxonomy.mjs";
 import { scaleIngredientLine } from "../lib/ingredient-quantity.mjs";
-import { measuredIngredientCount, recipeCanEnterPlan, recipeCompleteness } from "../lib/recipe-completeness.mjs";
+import { hasAttributedRecipeSource, measuredIngredientCount, recipeCanEnterPlan, recipeCompleteness } from "../lib/recipe-completeness.mjs";
 import { buildGroceryBasket, priceGroceryBasket, groceryIsChecked, toggleGroceryChecked } from "../lib/grocery-basket.mjs";
 import { normalizeRecipeMetadata, parseRecipeYield, resolveRecipeIdentity, captureScheduledRecipeSources } from "../lib/recipe-metadata.mjs";
 import { createWorkoutClock, tickWorkoutClock, pauseWorkoutClock, changeWorkoutClockPhase, workoutClockRemaining, adjustWorkoutClock, workoutClockDraft, canRestoreWorkoutDraft } from "../lib/workout-clock.mjs";
@@ -12198,9 +12198,13 @@ function Meals({
                               ? "Add this recipe + its missing groceries"
                               : "Complete recipe before adding"}
                         </button>
-                        <a href={recipe.sourceUrl} target="_blank" rel="noreferrer">
-                          Original source ↗
-                        </a>
+                        {hasAttributedRecipeSource(recipe.sourceUrl) ? (
+                          <a href={recipe.sourceUrl} target="_blank" rel="noreferrer">
+                            Original source ↗
+                          </a>
+                        ) : (
+                          <small>Original creator source not available</small>
+                        )}
                         {!completeness.complete && (
                           <small className="recipe-completeness-note">
                             {completeness.reason} You can review the source or import a complete version; Flow will not invent the missing information.
