@@ -24,7 +24,7 @@ export async function GET(request:Request) {
   const subscription=session.subscription && typeof session.subscription==='object'?session.subscription:null;
   const invoice=subscription?.latest_invoice && typeof subscription.latest_invoice==='object'?subscription.latest_invoice:null;
   // Read-only receipt: success URL/session payment flag NEVER writes entitlement.
-  return Response.json({paid:session.payment_status==='paid' || (invoice?.status==='paid' && invoice.paid===true),
+  return Response.json({paid:session.payment_status==='paid' || (invoice?.status==='paid' && invoice.paid!==false),
    status:subscription?.status || session.status || 'processing',mode:config.mode,
    customerEmail:session.customer_details?.email || session.customer_email || null,
    ...billingReceiptTotals(session,invoice),

@@ -121,5 +121,6 @@ test('Money UI/server source guards preserve Reveal first and independent mode a
  assert.doesNotMatch(page,/Payment confirmed · FlowHF is unlocked/);assert.match(page,/Membership access is awaiting server confirmation/);assert.match(page,/Paid total:/);
  assert.match(webhookRoute,/processBillingWebhook\(request,'live'\)/);assert.match(testRoute,/processBillingWebhook\(request,'test'\)/);assert.match(webhookRoute,/verifyStripeSignature/);assert.match(webhookRoute,/database.batch/);assert.match(webhookRoute,/\/v1\/subscriptions\//);assert.doesNotMatch(webhookRoute,/update\(profiles\)|insert\(accessGrants\)/);
  assert.match(receiptRoute,/billingIdentity\(request\)/);assert.doesNotMatch(receiptRoute,/flowhf_session|isFlowHFOwner|\.update\(|\.insert\(/);assert.match(portalRoute,/eq\(subscriptions.billingMode,config.mode\)/);assert.doesNotMatch(portalRoute,/\.update\(|\.insert\(/);
+ assert.match(receiptRoute,/invoice\?\.status==='paid' && invoice\.paid!==false/);
  assert.match(guard,/serverAccessFromRecords\(\{profileId,grants,subscriptions:paidRows\}\)/);
 });
