@@ -28,7 +28,21 @@ export function createBillingClient(config:ReturnType<typeof modeConfig>) {
   const response=await fetch(`https://api.stripe.com${path}`,{method:form?'POST':'GET',cache:'no-store',signal:AbortSignal.timeout(10000),
    headers:{Authorization:`Bearer ${config.key}`,...(form?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(form?{body:form}:{})});
   let result:Record<string,any>;try{result=await response.json();}catch{throw new BillingError('The billing provider returned an incomplete response. Please retry.',502);}
-  if(!response.ok || !result || typeof result!=='object' || Array.isArray(result)) throw new BillingError('The billing provider could not complete this request. Please retry.',502);
+  if(!response.ok || !result || typeof result!=='object' || Array.isArray(result)) {
+   const providerError=result && typeof result==='object' && !Array.isArray(result) && result.error && typeof result.error==='object'?result.error:null;
+   // Keep provider details out of the client response while retaining a safe,
+   // secret-free production diagnostic. Stripe request IDs, error types, codes,
+   // and parameter names are safe operational metadata; messages and payloads
+   // can contain account data and are deliberately excluded.
+   console.error('FlowHF billing provider rejection',{
+    status:response.status,
+    requestId:response.headers.get('request-id'),
+    type:typeof providerError?.type==='string'?providerError.type:null,
+    code:typeof providerError?.code==='string'?providerError.code:null,
+    param:typeof providerError?.param==='string'?providerError.param:null,
+   });
+   throw new BillingError('The billing provider could not complete this request. Please retry.',502);
+  }
   return result;
  }};
 }

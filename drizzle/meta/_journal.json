@@ -22,6 +22,13 @@
       "when": 1789272000000,
       "tag": "0002_flow_plus_access",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790137571584,
+      "tag": "0003_qa-payment-grant",
+      "breakpoints": true
     }
   ]
 }
