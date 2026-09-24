@@ -2081,6 +2081,7 @@ function AuthPanel({
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [confirmationEmail, setConfirmationEmail] = useState("");
   const sendPasswordReset = async () => {
     setMessage("");
     if (!supabase)
@@ -2140,10 +2141,10 @@ function AuthPanel({
       if (error) setMessage(error.message);
       else if (data.session && data.user)
         await onAuthenticated(data.user, true);
-      else
-        setMessage(
-          "Check your email to verify your FlowHF account. Your answers on this device will stay here until you sign in.",
-        );
+      else {
+        setConfirmationEmail(email.trim().toLowerCase());
+        setMessage("");
+      }
     } else {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
@@ -2172,6 +2173,7 @@ function AuthPanel({
           onClick={() => {
             setMode("signup");
             setMessage("");
+            setConfirmationEmail("");
           }}
         >
           Create account
@@ -2182,12 +2184,42 @@ function AuthPanel({
           onClick={() => {
             setMode("signin");
             setMessage("");
+            setConfirmationEmail("");
           }}
         >
           Sign in
         </button>
       </div>
-      <form onSubmit={submit}>
+      {confirmationEmail ? (
+        <section className="email-confirmation" role="status" aria-labelledby="email-confirmation-title">
+          <span aria-hidden="true">✉</span>
+          <div>
+            <h3 id="email-confirmation-title">Confirm your email to finish creating your account</h3>
+            <p>
+              We sent a confirmation link to <b>{confirmationEmail}</b>. Your FlowHF account will not be ready until you open that email and select <b>Confirm email</b>.
+            </p>
+            <ol>
+              <li>Open the confirmation email from FlowHF.</li>
+              <li>Select <b>Confirm email</b> in that message.</li>
+              <li>Return to FlowHF and sign in with the password you created.</li>
+            </ol>
+            <p>
+              Don’t see it? Wait a minute, then check Spam, Junk, or Promotions. Your questionnaire answers remain safely on this device while you confirm.
+            </p>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                setMode("signin");
+                setEmail(confirmationEmail);
+                setConfirmationEmail("");
+              }}
+            >
+              I confirmed my email — sign in →
+            </button>
+          </div>
+        </section>
+      ) : <form onSubmit={submit}>
         {mode === "signup" && (
           <label>
             Full name
@@ -2285,7 +2317,7 @@ function AuthPanel({
           FlowHF uses secure email verification. Your password is handled by the
           authentication service and is never stored in FlowHF browser data.
         </small>
-      </form>
+      </form>}
     </>
   );
 }

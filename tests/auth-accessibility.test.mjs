@@ -19,6 +19,16 @@ test("password reset distinguishes missing email from malformed email", async ()
   assert.match(page, /Enter a valid email address to reset your password/);
 });
 
+test("account creation presents a clear, accessible email-confirmation handoff", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /className="email-confirmation" role="status" aria-labelledby="email-confirmation-title"/);
+  assert.match(page, /Confirm your email to finish creating your account/);
+  assert.match(page, /Your FlowHF account will not be ready until you open that email/);
+  assert.match(page, /check Spam, Junk, or Promotions/);
+  assert.match(page, /Your questionnaire answers remain safely on this device/);
+  assert.match(page, /I confirmed my email — sign in/);
+});
+
 test("desktop and mobile navigation expose one current-page state source", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.equal((page.match(/aria-current=\{screen === n\.id \? "page" : undefined\}/g) || []).length, 2);
