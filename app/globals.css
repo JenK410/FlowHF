@@ -112,15 +112,15 @@ button {
 }
 .brandmark {
   position: relative;
-  flex: 0 0 86px;
-  width: 86px;
-  height: 36px;
-  overflow: visible;
-  border-radius: 0;
+  flex: 0 0 62px;
+  width: 62px;
+  height: 62px;
+  overflow: hidden;
+  border-radius: 50%;
   background: transparent;
-  box-shadow: none;
+  box-shadow: 0 5px 16px rgba(63, 105, 92, .11);
 }
-.brandmark>span,.brandmark>b{position:relative;z-index:1;font-family:"Cormorant Garamond",Georgia,serif;font-size:26px;line-height:34px;font-weight:600;color:#87d6bc}.brandmark>b{color:#b8c0c1;margin-left:1px}.brandmark>i{position:absolute;left:0;right:0;bottom:4px;height:7px;border-top:2px solid #9cdfc7;border-radius:50%;transform:rotate(-2deg)}
+.brandmark > img { display:block; width:100%; height:100%; object-fit:cover; }
 .nav-label {
   margin: 38px 12px 12px;
   color: #a0aaa8;
@@ -3019,7 +3019,7 @@ main {
     font-size: 13px;
   }
 }
-.welcome-screen .brandmark{flex-basis:105px;width:105px;height:44px}.welcome-screen .brandmark>span,.welcome-screen .brandmark>b{font-size:32px;line-height:40px}.welcome-screen .brandname{display:none}
+.welcome-screen .brandmark{flex-basis:88px;width:88px;height:88px}.welcome-screen .brandname{display:none}
 .welcome-copy .eyebrow { font-size: 10px; }
 .welcome-screen nav > span { font: italic 13px Georgia; }
 .profile-editor {

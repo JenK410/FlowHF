@@ -1641,10 +1641,8 @@ export default function FlowFitness() {
       </section>}
       <aside className="sidebar">
         <button className="brand" onClick={() => go("home")}>
-          <span className="brandmark" aria-label="FlowHF">
-            <span>Flow</span>
-            <b>HF</b>
-            <i />
+          <span className="brandmark" role="img" aria-label="Flow Health & Fitness logo">
+            <img src="/flowhf-logo-v4.jpg" alt="" aria-hidden="true" />
           </span>
           <span className="brandname">Flow Health &amp; Fitness</span>
         </button>
@@ -1973,10 +1971,8 @@ function Welcome({
     <main className="welcome-screen">
       <nav>
         <div className="brand">
-          <span className="brandmark" aria-label="FlowHF">
-            <span>Flow</span>
-            <b>HF</b>
-            <i />
+          <span className="brandmark" role="img" aria-label="Flow Health & Fitness logo">
+            <img src="/flowhf-logo-v4.jpg" alt="" aria-hidden="true" />
           </span>
           <span className="brandname">Flow Health &amp; Fitness</span>
         </div>
