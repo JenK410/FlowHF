@@ -20,6 +20,7 @@ import { SESSION_LENGTHS, exerciseArea, estimateWorkoutSeconds, personalizeExerc
 import { ingredientCategory, isFlavorIngredient, normalizeIngredient } from "../lib/ingredient-taxonomy.mjs";
 import { scaleIngredientLine } from "../lib/ingredient-quantity.mjs";
 import { hasAttributedRecipeSource, measuredIngredientCount, recipeCanEnterPlan, recipeCompleteness } from "../lib/recipe-completeness.mjs";
+import { elapsedActiveSeconds, evaluateGpsSample, formatPace, metersBetween, metersPerSecondToSpeed, metersToDistance } from "../lib/outdoor-tracker.mjs";
 import { buildGroceryBasket, priceGroceryBasket, groceryIsChecked, toggleGroceryChecked } from "../lib/grocery-basket.mjs";
 import { normalizeRecipeMetadata, parseRecipeYield, resolveRecipeIdentity, captureScheduledRecipeSources } from "../lib/recipe-metadata.mjs";
 import { createWorkoutClock, tickWorkoutClock, pauseWorkoutClock, changeWorkoutClockPhase, workoutClockRemaining, adjustWorkoutClock, workoutClockDraft, canRestoreWorkoutDraft } from "../lib/workout-clock.mjs";
@@ -32,6 +33,7 @@ import { projectWorkoutHistory } from "../lib/workout-history.mjs";
 import { preserveWorkoutHistory, preserveCheckinHistory, preserveWorkoutFeedback, localDayForTimestamp, checkinRecordDay, validateNewCheckin } from "../lib/history-preservation.mjs";
 import { exerciseIdentity, substitutionChoices, substituteExercise } from "../lib/workout-substitutions.mjs";
 import { MEASUREMENT_KINDS, normalizedMetric, appendMetricRecord, projectMetricHistory, weeklyFlowReview } from "../lib/progress-records.mjs";
+import {projectOutdoorProgress,upsertOutdoorRecord,verifiedRouteSeconds} from "../lib/outdoor-progress.mjs";
 import {WORKOUT_RATINGS,validateWorkoutFeedback,projectWorkoutFeedback} from "../lib/workout-feedback.mjs";
 import {performanceExerciseId,adaptationProfile,adaptationLocks} from "../lib/workout-adaptation.mjs";
 import {normalizeAccountFrame,createAccountFrameGuard,ownedAccountWrite,requestIdentityMatches,createMediaURLPool} from "../lib/account-frame.mjs";
@@ -296,7 +298,7 @@ type KitchenDetection = {
   evidence?: string;
 };
 type OutdoorActivity = "Run" | "Jog" | "Walk" | "Bike ride";
-type RoutePoint = { lat: number; lng: number; time: number };
+type RoutePoint = { lat: number; lng: number; time: number; accuracy: number; segmentStart?: boolean };
 type RunRecord = {
   id: string;
   date: string;
@@ -305,6 +307,7 @@ type RunRecord = {
   averageSpeedMps: number;
   activity?: OutdoorActivity;
   route?: RoutePoint[];
+  status?: "completed" | "unfinished";
 };
 type WearableConnection = {
   id: string;
@@ -1771,14 +1774,8 @@ export default function FlowFitness() {
         )}{" "}
         {screen === "run" && (
           <RunTracker
-            finishRun={(run) => {
-              setData((current) => ({
-                ...current,
-                runs: [...(current.runs || []), run],
-                minutes: current.minutes + Math.round(run.durationSeconds / 60),
-              }));
-              go("home");
-            }}
+            saveRun={(run) => setData((current) => ({...current,runs:upsertOutdoorRecord(current.runs || [],run)}))}
+            finishRun={(run) => {setData((current) => ({...current,runs:upsertOutdoorRecord(current.runs || [],run)}));go("home");}}
             close={() => go("home")}
           />
         )}{" "}
@@ -5150,19 +5147,6 @@ function Plan({
   );
 }
 
-const metersBetween = (
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-) => {
-  const rad = (value: number) => (value * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat),
-    dLng = rad(b.lng - a.lng);
-  const value =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
-};
-
 function RouteMap({ points }: { points: RoutePoint[] }) {
   if (!points.length)
     return (
@@ -5179,12 +5163,14 @@ function RouteMap({ points }: { points: RoutePoint[] }) {
     maxLat = Math.max(...lats) + pad,
     minLng = Math.min(...lngs) - pad,
     maxLng = Math.max(...lngs) + pad;
-  const plotted = points
-    .map(
+  const plottedSegments = points.reduce<RoutePoint[][]>((segments,point)=>{
+    if(!segments.length||point.segmentStart)segments.push([point]);else segments[segments.length-1].push(point);
+    return segments;
+  },[]).filter(segment=>segment.length>1);
+  const plot = (segment:RoutePoint[]) => segment.map(
       (point) =>
         `${((point.lng - minLng) / (maxLng - minLng)) * 100},${100 - ((point.lat - minLat) / (maxLat - minLat)) * 100}`,
-    )
-    .join(" ");
+    ).join(" ");
   const last = points[points.length - 1],
     src = `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${last.lat}%2C${last.lng}`;
   return (
@@ -5195,7 +5181,7 @@ function RouteMap({ points }: { points: RoutePoint[] }) {
         preserveAspectRatio="none"
         aria-label="GPS route line"
       >
-        <polyline points={plotted} />
+        {plottedSegments.map((segment,index)=><polyline key={index} points={plot(segment)} />)}
         <circle
           cx={((last.lng - minLng) / (maxLng - minLng)) * 100}
           cy={100 - ((last.lat - minLat) / (maxLat - minLat)) * 100}
@@ -5210,9 +5196,11 @@ function RouteMap({ points }: { points: RoutePoint[] }) {
 }
 
 function RunTracker({
+  saveRun,
   finishRun,
   close,
 }: {
+  saveRun: (run: RunRecord) => void;
   finishRun: (run: RunRecord) => void;
   close: () => void;
 }) {
@@ -5228,7 +5216,20 @@ function RunTracker({
     [activity, setActivity] = useState<OutdoorActivity>("Run"),
     [route, setRoute] = useState<RoutePoint[]>([]);
   const watchRef = useRef<number | null>(null),
-    lastRef = useRef<RoutePoint | null>(null);
+    lastRef = useRef<RoutePoint | null>(null),
+    accumulatedMsRef=useRef(0),
+    activeStartedAtRef=useRef<number|null>(null),
+    recordIdRef=useRef(newPrivateId("run")),
+    startedAtRef=useRef(new Date().toISOString()),
+    routeRef=useRef<RoutePoint[]>([]),
+    distanceRef=useRef(0),
+    lastAcceptedPerfRef=useRef<number|null>(null);
+  const snapshot=(status:"completed"|"unfinished"="unfinished")=>{
+    const durationSeconds=Math.max(elapsedActiveSeconds(accumulatedMsRef.current,activeStartedAtRef.current,performance.now(),activeStartedAtRef.current!==null),verifiedRouteSeconds(routeRef.current));
+    if(routeRef.current.length<2||distanceRef.current<=0||durationSeconds<=0)return null;
+    return {id:recordIdRef.current,date:startedAtRef.current,durationSeconds,distanceMeters:distanceRef.current,averageSpeedMps:distanceRef.current/durationSeconds,activity,route:routeRef.current,status} satisfies RunRecord;
+  };
+  const syncElapsed=()=>setSeconds(elapsedActiveSeconds(accumulatedMsRef.current,activeStartedAtRef.current,performance.now(),activeStartedAtRef.current!==null));
   const stopWatch = () => {
     if (watchRef.current !== null && "geolocation" in navigator) {
       navigator.geolocation.clearWatch(watchRef.current);
@@ -5251,6 +5252,7 @@ function RunTracker({
           lat: position.coords.latitude,
           lng: position.coords.longitude,
           time: position.timestamp,
+          accuracy: position.coords.accuracy,
         };
         setAccuracy(position.coords.accuracy);
         if (position.coords.accuracy > 60) {
@@ -5260,23 +5262,18 @@ function RunTracker({
           return;
         }
         setLocating(false);
-        setActive(true);
-        setPaused(false);
-        setCurrentSpeed(Math.max(0, position.coords.speed || 0));
         const previous = lastRef.current;
-        const maxSpeed = activity === "Bike ride" ? 35 : 12;
-        setRoute((points) => {
-          const prior = points[points.length - 1];
-          return !prior || metersBetween(prior, point) >= 3
-            ? [...points, point]
-            : points;
-        });
-        if (previous) {
-          const segment = metersBetween(previous, point);
-          const elapsed = Math.max(1, (point.time - previous.time) / 1000);
-          if (segment <= 300 && segment / elapsed <= maxSpeed)
-            setDistance((value) => value + segment);
-        }
+        const evaluation=evaluateGpsSample(previous,point,activity);
+        if(!evaluation.accepted){setCurrentSpeed(0);return;}
+        const acceptedNow=performance.now();
+        if(evaluation.segmentStart&&previous&&activeStartedAtRef.current!==null&&lastAcceptedPerfRef.current!==null){accumulatedMsRef.current+=Math.max(0,lastAcceptedPerfRef.current-activeStartedAtRef.current);activeStartedAtRef.current=acceptedNow;}
+        if(activeStartedAtRef.current===null)activeStartedAtRef.current=acceptedNow;
+        lastAcceptedPerfRef.current=acceptedNow;
+        setActive(true);setPaused(false);
+        setCurrentSpeed(evaluation.speedMps);
+        const accepted={...point,segmentStart:evaluation.segmentStart};
+        routeRef.current=[...routeRef.current,accepted];setRoute(routeRef.current);
+        if(evaluation.distanceMeters>0){distanceRef.current+=evaluation.distanceMeters;setDistance(distanceRef.current);}
         lastRef.current = point;
         setMessage(
           position.coords.accuracy <= 25
@@ -5285,6 +5282,7 @@ function RunTracker({
         );
       },
       (error) => {
+        if(activeStartedAtRef.current!==null){accumulatedMsRef.current+=Math.max(0,(lastAcceptedPerfRef.current??performance.now())-activeStartedAtRef.current);activeStartedAtRef.current=null;syncElapsed();}
         stopWatch();
         setLocating(false);
         setActive(false);
@@ -5303,15 +5301,28 @@ function RunTracker({
   };
   useEffect(() => {
     if (!active || paused) return;
-    const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
+    syncElapsed();
+    const timer = setInterval(syncElapsed, 250);
     return () => clearInterval(timer);
   }, [active, paused]);
+  useEffect(()=>{
+    if(!active&&!paused)return;
+    const persist=()=>{const record=snapshot();if(record)saveRun(record);};
+    persist();const timer=setInterval(persist,2000);return()=>{clearInterval(timer);persist();};
+  },[active,paused,activity]);
   useEffect(() => () => stopWatch(), []);
   const start = () => {
     lastRef.current = null;
     setRoute([]);
     setDistance(0);
+    distanceRef.current=0;
     setSeconds(0);
+    routeRef.current=[];
+    recordIdRef.current=newPrivateId("run");
+    startedAtRef.current=new Date().toISOString();
+    accumulatedMsRef.current=0;
+    activeStartedAtRef.current=null;
+    lastAcceptedPerfRef.current=null;
     beginWatch();
   };
   const togglePause = () => {
@@ -5319,23 +5330,17 @@ function RunTracker({
       lastRef.current = null;
       beginWatch();
     } else {
+      if(activeStartedAtRef.current!==null){accumulatedMsRef.current+=Math.max(0,performance.now()-activeStartedAtRef.current);activeStartedAtRef.current=null;syncElapsed();}
       stopWatch();
       setCurrentSpeed(0);
       setPaused(true);
     }
   };
   const finish = () => {
-    if (route.length < 2 || distance <= 0 || seconds <= 0) return;
+    const exactSeconds=Math.max(elapsedActiveSeconds(accumulatedMsRef.current,activeStartedAtRef.current,performance.now(),activeStartedAtRef.current!==null),verifiedRouteSeconds(routeRef.current));
+    if (route.length < 2 || distance <= 0 || exactSeconds <= 0) return;
     stopWatch();
-    const run: RunRecord = {
-      id: newPrivateId("run"),
-      date: new Date().toISOString(),
-      durationSeconds: seconds,
-      distanceMeters: distance,
-      averageSpeedMps: distance / seconds,
-      activity,
-      route,
-    };
+    const run: RunRecord = {id:recordIdRef.current,date:startedAtRef.current,durationSeconds:exactSeconds,distanceMeters:distanceRef.current,averageSpeedMps:distanceRef.current/exactSeconds,activity,route:routeRef.current,status:"completed"};
     finishRun(run);
   };
   const requestClose = () => {
@@ -5345,20 +5350,18 @@ function RunTracker({
     }
     if (
       confirm(
-        "Close tracker and discard this unsaved activity? Choose Cancel to keep it open and preserve the current draft.",
+        "Close tracker? Verified movement already recorded will stay in Progress as an unfinished activity. Choose Cancel to keep tracking.",
       )
     ) {
+      if(activeStartedAtRef.current!==null){accumulatedMsRef.current+=Math.max(0,performance.now()-activeStartedAtRef.current);activeStartedAtRef.current=null;}
+      const record=snapshot();if(record)saveRun(record);
       stopWatch();
       close();
     }
   };
-  const distanceValue = unit === "mi" ? distance / 1609.344 : distance / 1000;
-  const speedMultiplier = unit === "mi" ? 2.236936 : 3.6;
+  const distanceValue = metersToDistance(distance,unit);
   const averageSpeed = seconds ? distance / seconds : 0;
-  const paceSeconds = distanceValue > 0 ? seconds / distanceValue : 0;
-  const pace = paceSeconds
-    ? `${Math.floor(paceSeconds / 60)}:${String(Math.round(paceSeconds % 60)).padStart(2, "0")}`
-    : "--:--";
+  const pace = formatPace(seconds,distance,unit);
   return (
     <div className="run-tracker page">
       <header className="run-header">
@@ -5433,12 +5436,12 @@ function RunTracker({
         </article>
         <article>
           <span>CURRENT SPEED</span>
-          <b>{(currentSpeed * speedMultiplier).toFixed(1)}</b>
+          <b>{metersPerSecondToSpeed(currentSpeed,unit).toFixed(1)}</b>
           <small>{unit === "mi" ? "mph" : "km/h"}</small>
         </article>
         <article>
           <span>AVERAGE SPEED</span>
-          <b>{(averageSpeed * speedMultiplier).toFixed(1)}</b>
+          <b>{metersPerSecondToSpeed(averageSpeed,unit).toFixed(1)}</b>
           <small>{unit === "mi" ? "mph" : "km/h"}</small>
         </article>
         <article>
@@ -6273,7 +6276,8 @@ function Progress({
     [message, setMessage] = useState("");
   const [extraRatings,setExtraRatings]=useState(false),[feelings,setFeelings]=useState({strength:5,balance:5,mobility:5,difficulty:5}),[notes,setNotes]=useState("");
   const weekly=weeklyFlowReview(data,Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const stats = workoutStats(data),
+  const outdoor=projectOutdoorProgress(data.runs || [],Date.now(),Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const stats = workoutStats(data),totalActiveSeconds=stats.sessions.reduce((sum,item)=>sum+item.activeSeconds,0)+outdoor.activeSeconds,
     performances = stats.sessions
       .flatMap((session) => session.performances || [])
       .filter((item) => item.reps > 0);
@@ -6324,18 +6328,18 @@ function Progress({
       <section className="metric-grid">
         <div>
           <span>✓</span>
-          <small>WORKOUTS</small>
-          <b>{stats.completed}</b>
+          <small>RECORDED ACTIVITIES</small>
+          <b>{stats.completed+outdoor.activities}</b>
           <em>
-            {stats.thisWeek
-              ? `${stats.thisWeek} this week`
-              : "No completed workouts yet"}
+            {stats.thisWeek+outdoor.weekActivities
+              ? `${stats.thisWeek+outdoor.weekActivities} this week`
+              : "No recorded activity yet"}
           </em>
         </div>
         <div>
           <span>◷</span>
           <small>TOTAL MINUTES</small>
-          <b>{stats.minutes}</b>
+          <b>{Math.round(totalActiveSeconds/60)}</b>
           <em>Actual active time</em>
         </div>
         <div>
@@ -6370,7 +6374,7 @@ function Progress({
       <section className="panel progress-records" aria-labelledby="weekly-flow-review-title">
         <h2 id="weekly-flow-review-title">Your Weekly Flow Review</h2>
         <p>{weekly.start} through {weekly.today} · your device’s local time zone</p>
-        <p>{weekly.workouts} completed workouts{weekly.weeklyGoal ? ` of your ${weekly.weeklyGoal} weekly goal` : ''} · {weekly.trainingDays} training days · {weekly.activeSeconds.toFixed(1)} actual active seconds.</p>
+        <p>{weekly.workouts} completed workouts and {outdoor.weekActivities} GPS activities{weekly.weeklyGoal ? ` · ${weekly.workouts+outdoor.weekActivities} of your ${weekly.weeklyGoal} weekly movement goal` : ''} · {new Set([...weekly.trainingDayKeys,...outdoor.weekTrainingDayKeys]).size} training days · {(weekly.activeSeconds+outdoor.weekActiveSeconds).toFixed(1)} actual active seconds.</p>
         <p>{weekly.checkins ? `${weekly.checkins} check-ins · average body happiness ${weekly.happiness!.toFixed(1)}/10 · energy ${weekly.energy!.toFixed(1)}/10.` : 'No check-ins this week yet.'}</p>
         <p>This is a record of what happened—not a judgment or an automatic change to your plan.</p>
         {orderedCheckins.filter(entry=>typeof entry.notes==='string' && entry.notes.trim() && localDayForTimestamp(entry.date,Intl.DateTimeFormat().resolvedOptions().timeZone)>=weekly.start).map((entry,index)=><p key={entry.id || `${entry.date}-${index}`}>{new Date(entry.date).toLocaleDateString()}: {entry.notes}</p>)}
@@ -6466,7 +6470,7 @@ function Progress({
           {typeof entry.notes==='string' && entry.notes.trim() && <p>{entry.notes}</p>}
         </details>)}
       </section>
-      {(data.runs || []).length > 0 && (
+      {outdoor.valid.length > 0 && (
         <section className="panel run-history">
           <div>
             <span>OUTDOOR ACTIVITY HISTORY</span>
@@ -6477,7 +6481,7 @@ function Progress({
             </p>
           </div>
           <div>
-            {[...(data.runs || [])]
+            {[...outdoor.valid]
               .reverse()
               .slice(0, 6)
               .map((run) => {
@@ -6497,7 +6501,7 @@ function Progress({
                     <strong>{miles.toFixed(2)} mi</strong>
                     <span>
                       {(run.averageSpeedMps * 2.236936).toFixed(1)} mph avg ·{" "}
-                      {run.route?.length || 0} map points
+                      {run.route?.length || 0} map points · {run.status === "completed" ? "completed" : "unfinished—verified activity counted"}
                     </span>
                   </article>
                 );
@@ -6505,6 +6509,7 @@ function Progress({
           </div>
         </section>
       )}
+      {outdoor.review.length>0&&<p role="status">{outdoor.review.length} outdoor record{outdoor.review.length===1?'':'s'} could not be verified and are preserved for review, not counted.</p>}
       {isOwnerProfile(data) && (
         <section className="panel balance-detail">
           <div>
