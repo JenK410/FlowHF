@@ -119,5 +119,5 @@ test('UI/server integration source guards: explicit preview, server premium/owne
   assert.match(ui,/currentSignature\.current!==captured/);assert.match(ui,/Confirm these changes/);assert.match(ui,/aria-pressed=\{entry\.locked\}/);
   assert.match(route,/await requirePremium\(request\)/);assert.match(route,/eq\(profiles\.authUserId,access\.userId\)/);assert.match(route,/eq\(profiles\.preferencesJson,original\)/);
   assert.match(route,/body\.fingerprint!==fingerprint/);assert.match(route,/Object\.keys\(body\)/);
-  const page=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');assert.doesNotMatch(page,/Estimate refreshed/);assert.match(page,/Live product pricing is not connected/);
+  const page=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');assert.doesNotMatch(page,/Estimate refreshed/);assert.match(page,/Planning estimate—not a retailer quote/);
 });

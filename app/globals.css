@@ -367,6 +367,7 @@ main {
   background: transparent;
   padding: 0;
 }
+.password-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;margin-top:7px}.password-field input{min-width:0;margin:0!important}.password-field button{min-width:64px;border:1px solid #c9ddd6;border-radius:10px;background:#f3faf7;color:#2f6f5c;font-weight:800}.password-field button:focus-visible{outline:3px solid rgba(74,168,137,.28);outline-offset:2px}
 .nav-tier {
   margin-left: auto;
   border: 1px solid #aedfcf;
@@ -3423,6 +3424,7 @@ main {
 .favorite-store-editor>div{display:flex;gap:8px}.favorite-store-editor input{min-width:0;flex:1}
 .favorite-store-editor ul{list-style:none;padding:0;display:flex;gap:8px;flex-wrap:wrap}
 .favorite-store-editor li{display:flex;align-items:center;gap:8px;background:#eef9f5;padding:6px 10px;border-radius:999px}
+.manual-location-search{margin:12px 0;padding:13px;border:1px solid #d4e7e0;border-radius:11px;background:#f8fcfa}.manual-location-search label,.manual-location-search small{display:block}.manual-location-search label{font-size:10px;font-weight:800}.manual-location-search>div{display:flex;gap:8px;margin-top:7px}.manual-location-search input{min-width:0;flex:1;border:1px solid #cbded7;border-radius:9px;padding:11px;font:inherit}.manual-location-search button{flex:0 0 auto;border:1px solid #9ccbbb;border-radius:9px;background:#e4f5ef;padding:10px 12px;color:#285f50;font-weight:800}.manual-location-search small{margin-top:7px;color:var(--muted);font-size:9px}@media(max-width:620px){.manual-location-search>div{display:grid}.manual-location-search button{width:100%}.password-field button{min-width:70px}}
 .fulfillment-estimate{margin-top:16px;padding:16px;border-radius:16px;background:#f7fbfa}
 .fulfillment-estimate p{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #e6efec;padding:8px 0;margin:0}
 .rule-picker{display:grid;gap:9px;margin:18px 0}.rule-picker>div{display:flex;flex-wrap:wrap;gap:8px}.rule-picker button{min-height:42px;padding:9px 13px;border-radius:999px}.rule-picker button.selected{background:#daf4ea;border-color:#76c9b1;color:#174b3d}.personalization-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.unlock-preview{display:grid;gap:12px;margin:18px 0}.unlock-preview>div{padding:16px;border:1px solid #dcebe6;border-radius:16px;background:#fbfffd;display:grid;gap:5px}

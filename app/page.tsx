@@ -22,6 +22,7 @@ import { scaleIngredientLine } from "../lib/ingredient-quantity.mjs";
 import { hasAttributedRecipeSource, measuredIngredientCount, recipeCanEnterPlan, recipeCompleteness } from "../lib/recipe-completeness.mjs";
 import { elapsedActiveSeconds, evaluateGpsSample, formatPace, metersBetween, metersPerSecondToSpeed, metersToDistance } from "../lib/outdoor-tracker.mjs";
 import { buildGroceryBasket, priceGroceryBasket, groceryIsChecked, toggleGroceryChecked } from "../lib/grocery-basket.mjs";
+import {estimateGroceryBasket} from "../lib/grocery-planning-estimate.mjs";
 import { normalizeRecipeMetadata, parseRecipeYield, resolveRecipeIdentity, captureScheduledRecipeSources } from "../lib/recipe-metadata.mjs";
 import { createWorkoutClock, tickWorkoutClock, pauseWorkoutClock, changeWorkoutClockPhase, workoutClockRemaining, adjustWorkoutClock, workoutClockDraft, canRestoreWorkoutDraft } from "../lib/workout-clock.mjs";
 import { decodeRecipeDiscovery, decodeStoreDiscovery } from "../lib/discovery-contracts.mjs";
@@ -240,7 +241,6 @@ type RecipeCardData = {
 };
 type StoreModel = {
   name: string;
-  factor: number;
   note: string;
   url: string;
   shop: string;
@@ -395,6 +395,7 @@ type MealPrefs = {
   groceryStore?: string;
   locationChoice?: "location" | "store";
   coordinates?: { latitude: number; longitude: number; accuracy?: number };
+  manualLocation?: string;
   householdAdults?: number;
   householdChildren?: number;
   householdSameTastes?: boolean;
@@ -2079,6 +2080,8 @@ function AuthPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [confirmationEmail, setConfirmationEmail] = useState("");
+  const [showPassword,setShowPassword]=useState(false);
+  const [showConfirm,setShowConfirm]=useState(false);
   const sendPasswordReset = async () => {
     setMessage("");
     if (!supabase)
@@ -2242,27 +2245,19 @@ function AuthPanel({
         </label>
         <label>
           Password
-          <input
-            type="password"
-            autoComplete={
-              mode === "signup" ? "new-password" : "current-password"
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 8 characters"
-          />
+          <span className="password-field">
+            <input type={showPassword?"text":"password"} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+            <button type="button" aria-pressed={showPassword} aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(value=>!value)}>{showPassword?"Hide":"Show"}</button>
+          </span>
         </label>
         {mode === "signup" && (
           <>
             <label>
               Confirm password
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder="Enter it again"
-              />
+              <span className="password-field">
+                <input type={showConfirm?"text":"password"} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Enter it again" />
+                <button type="button" aria-pressed={showConfirm} aria-label={showConfirm?"Hide confirmation password":"Show confirmation password"} onClick={()=>setShowConfirm(value=>!value)}>{showConfirm?"Hide":"Show"}</button>
+              </span>
             </label>
             <label className="account-terms">
               <input
@@ -7517,6 +7512,7 @@ function Meals({
   const [recipeSearchMessage, setRecipeSearchMessage] = useState("");
   const [requestedRecipeTitle, setRequestedRecipeTitle] = useState("");
   const [favoriteStoreDraft, setFavoriteStoreDraft] = useState("");
+  const [manualLocationDraft,setManualLocationDraft]=useState(prefs.manualLocation||"");
   const [showMealLogger, setShowMealLogger] = useState(false);
   const [mealLog, setMealLog] = useState({
     name: "",
@@ -7974,16 +7970,21 @@ function Meals({
     return () => clearTimeout(timer);
   }, [prefs, setData]);
   useEffect(() => {
-    if (!prefs.coordinates) return;
+    const manual=prefs.manualLocation?.trim();
+    if (prefs.locationChoice!=="location" || (!prefs.coordinates&&!manual)) return;
     const controller = new AbortController();
+    setLocalStores([]);
+    setDetectedArea("");
     setStoresLoading(true);
+    const query=prefs.coordinates?`lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}&accuracy=${prefs.coordinates.accuracy || 0}`:`place=${encodeURIComponent(manual!)}`;
     premiumFetch(
-      `/api/grocery/stores?lat=${prefs.coordinates.latitude}&lon=${prefs.coordinates.longitude}&accuracy=${prefs.coordinates.accuracy || 0}`,
+      `/api/grocery/stores?${query}`,
       { signal: controller.signal,headers:{'x-flowhf-expected-user':data.profileId || ''} },
     )
-      .then((response) => {
-        if (!response.ok) throw new Error("Nearby stores request failed.");
-        return response.json();
+      .then(async(response) => {
+        const body=await response.json() as {error?:unknown;[key:string]:unknown};
+        if (!response.ok) throw new Error(typeof body?.error==="string"?body.error:"Nearby stores request failed.");
+        return body;
       })
       .then(decodeStoreDiscovery)
       .then(
@@ -7997,15 +7998,15 @@ function Meals({
           );
         },
       )
-      .catch(() => {
+      .catch((error) => {
         if (controller.signal.aborted) return;
         setLocationMessage(
-          "Nearby stores could not be loaded right now. You can still choose a favorite store.",
+          error instanceof Error?error.message:"Nearby stores could not be loaded right now. You can still choose a favorite store.",
         );
       })
       .finally(() => { if (!controller.signal.aborted) setStoresLoading(false); });
     return () => controller.abort();
-  }, [prefs.coordinates?.latitude, prefs.coordinates?.longitude, prefs.coordinates?.accuracy]);
+  }, [prefs.locationChoice,prefs.manualLocation,prefs.coordinates?.latitude, prefs.coordinates?.longitude, prefs.coordinates?.accuracy]);
   useEffect(() => {
     if (mode !== "plan") return;
     const pantry = (prefs.pantry || "")
@@ -10028,40 +10029,38 @@ function Meals({
   const groceryFoods = groceryItems.filter((item) => !isSeasoningIngredient(item));
   const grocerySeasonings = groceryItems.filter(isSeasoningIngredient);
   const basketPrice = priceGroceryBasket(groceryBasket.items);
+  const planningBill=estimateGroceryBasket(groceryBasket.items);
+  const planningBillLabel=planningBill.low===null||planningBill.high===null?"Needs quantities":planningBill.low===planningBill.high?`$${planningBill.low.toFixed(2)}`:`$${planningBill.low.toFixed(2)}–$${planningBill.high.toFixed(2)}`;
+  const planningLine=(label:string)=>planningBill.lines.find(line=>line.id===groceryRow(label).id);
   const priceLabel = (value: number | null) => value === null ? "Not available" : `$${value.toFixed(2)}`;
   const storeCatalog: StoreModel[] = [
     {
       name: "Aldi",
-      factor: 0.89,
-      note: "Strong value on store-brand basics",
+      note: "Open this retailer to confirm local package prices and availability",
       url: "https://www.aldi.us/",
       shop: "https://new.aldi.us/",
     },
     {
       name: "Walmart",
-      factor: 0.94,
-      note: "Broad selection and competitive pickup pricing",
+      note: "Open this retailer to confirm local pickup or delivery prices",
       url: "https://www.walmart.com/store/finder",
       shop: "https://www.walmart.com/cp/food/976759",
     },
     {
       name: "Kroger",
-      factor: 1.04,
-      note: "Digital coupons may lower this estimate",
+      note: "Open this retailer to confirm local prices and digital coupons",
       url: "https://www.kroger.com/stores/grocery",
       shop: "https://www.kroger.com/",
     },
     {
       name: "Target",
-      factor: 1.08,
-      note: "Convenient pickup; Circle offers can help",
+      note: "Open this retailer to confirm local pickup prices and offers",
       url: "https://www.target.com/store-locator/find-stores",
       shop: "https://www.target.com/c/grocery/-/N-5xt1a",
     },
     {
       name: "Instacart",
-      factor: 1.13,
-      note: "Convenient comparison; fees and markups may apply",
+      note: "Open this service to confirm retailer prices, fees, and markups",
       url: "https://www.instacart.com/store",
       shop: "https://www.instacart.com/",
     },
@@ -10071,8 +10070,7 @@ function Meals({
       name.toLowerCase().includes(store.name.toLowerCase()),
     ) || {
       name,
-      factor: 1.06,
-      note: "Local-store estimate; verify current shelf or online price",
+      note: "Open this store to confirm current shelf or online prices",
       url: `https://www.google.com/maps/search/${encodeURIComponent(name)}`,
       shop: `https://www.google.com/search?q=${encodeURIComponent(`${name} online grocery shopping`)}`,
     };
@@ -10089,20 +10087,22 @@ function Meals({
         mapUrl: local.mapUrl,
         osmId: local.osmId,
       }))
-    : prefs.locationChoice === "location"
-      ? []
-      : [...storeCatalog, ...favoriteStoreModels].filter(
+    : prefs.locationChoice === "store"
+      ? favoriteStoreModels.filter(
           (store, index, list) =>
             list.findIndex(
               (item) => item.name.toLowerCase() === store.name.toLowerCase(),
             ) === index,
-        );
+        )
+      : [];
   // Current location provider supplies no verified local package quotes.
   const storeEstimates = storesForComparison.map((store) => ({ ...store, total: basketPrice.subtotal }));
   const estimatedTotal = basketPrice.subtotal;
   const mapSearchUrl = prefs.coordinates
     ? `https://www.google.com/maps/search/grocery+stores/@${prefs.coordinates.latitude},${prefs.coordinates.longitude},13z`
-    : "https://www.google.com/maps/search/grocery+stores/";
+    : prefs.manualLocation
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`grocery stores near ${prefs.manualLocation}`)}`
+      : "https://www.google.com/maps/search/grocery+stores/";
   const activeRecipeIdentity = !activeRecipe || ["resolved", "catalog"].includes(recipeIdentity(activeRecipe.meal, activeRecipe.recipeId).status);
   const activeRecipeSafety = activeRecipe ? validateRecipe(fullRecipeFor(activeRecipe.meal, activeRecipe.recipeId), restrictionProfile) : null;
   const activeRecipeDetails = activeRecipe && activeRecipeIdentity && activeRecipeSafety?.allowed
@@ -10129,7 +10129,8 @@ function Meals({
     return () => clearInterval(timer);
   }, [recipeGuidePlaying, activeRecipeDetails?.instructions.length]);
   const useLocation = () => {
-    setPrefs({ ...prefs, locationChoice: "location" });
+    setPrefs(current=>({ ...current, locationChoice: "location",manualLocation:undefined }));
+    setManualLocationDraft("");
     if (!navigator.geolocation)
       return setLocationMessage(
         "Location is not supported in this browser. Choose a favorite store instead.",
@@ -10140,6 +10141,7 @@ function Meals({
         setPrefs((current) => ({
           ...current,
           locationChoice: "location",
+          manualLocation:undefined,
           coordinates: {
             latitude: p.coords.latitude,
             longitude: p.coords.longitude,
@@ -12770,9 +12772,9 @@ function Meals({
               </div>
               <div>
                 <b>
-                  {priceLabel(estimatedTotal)}
+                  {estimatedTotal===null?planningBillLabel:priceLabel(estimatedTotal)}
                 </b>
-                <small>estimated</small>
+                <small>planning range</small>
               </div>
             </div>
             <div className="grocery-spotlight-actions">
@@ -13327,6 +13329,14 @@ function Meals({
                       I’ll choose my store
                     </button>
                   </div>
+                  <div className="manual-location-search">
+                    <label htmlFor="grocery-location">ZIP code or city and state</label>
+                    <div>
+                      <input id="grocery-location" autoComplete="postal-code" maxLength={120} placeholder="60614 or Chicago, IL" value={manualLocationDraft} onChange={event=>setManualLocationDraft(event.target.value)} />
+                      <button disabled={manualLocationDraft.trim().length<3} onClick={()=>setPrefs(current=>({...current,locationChoice:"location",coordinates:undefined,manualLocation:manualLocationDraft.trim()}))}>Find nearby stores</button>
+                    </div>
+                    <small>Use this when you do not want to share precise device location.</small>
+                  </div>
                   {prefs.locationChoice === "store" && (
                     <div className="favorite-store-editor">
                       <label htmlFor="favorite-store">
@@ -13498,7 +13508,7 @@ function Meals({
                             >
                               <div className="store-card-title">
                                 <h4>{store.name}</h4>
-                                <b>{priceLabel(store.total)}</b>
+                                <b>Check local price</b>
                               </div>
                               {typeof store.distance === "number" && (
                                 <small className="local-store-distance">
@@ -13537,9 +13547,7 @@ function Meals({
                             {groceryItems.map((item) => (
                               <p key={item}>
                                 <span>{item}</span>
-                                <b>
-                                  Not available
-                                </b>
+                                <b>{planningLine(item)?.low==null?"Needs quantity":`$${planningLine(item)!.low!.toFixed(2)}–$${planningLine(item)!.high!.toFixed(2)}`}</b>
                               </p>
                             ))}
                           </div>
@@ -13548,11 +13556,12 @@ function Meals({
                     </>
                   )}
                   <div className="fulfillment-estimate">
-                    <h4>Pickup and delivery cost checklist</h4>
+                    <h4>Grocery bill planning range</h4>
                     <p>
-                      <span>Product subtotal</span>
-                      <b>{priceLabel(estimatedTotal)}</b>
+                      <span>Estimated products</span>
+                      <b>{estimatedTotal===null?planningBillLabel:priceLabel(estimatedTotal)}</b>
                     </p>
+                    <p><span>Estimate coverage</span><b>{planningBill.coverage.priced} of {planningBill.coverage.total} ingredient lines</b></p>
                     <p>
                       <span>Estimated product markup</span>
                       <b>Not available</b>
@@ -13580,10 +13589,9 @@ function Meals({
                   </div>
                   <p className="pricing-disclosure">
                     <b>
-                      Live product pricing is not connected:
+                      Planning estimate—not a retailer quote:
                     </b>{" "}
-                    No product subtotal is shown without compatible package-price evidence
-                    and cannot prove which nearby store is cheapest. Retailer
+                    The range uses required quantities and typical U.S. package ranges. Flow does not claim a nearby store is cheapest without compatible live basket prices. Retailer
                     checkout is the final price. Flow separately labels fees it
                     cannot obtain instead of hiding them.
                   </p>

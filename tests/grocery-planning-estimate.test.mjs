@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {estimateGroceryBasket} from '../lib/grocery-planning-estimate.mjs';
+test('quantity-aware estimate returns a bounded range and coverage',()=>{const result=estimateGroceryBasket([{id:'chicken|mass',key:'chicken',dimension:'mass',quantity:900,state:'needed'},{id:'rice|mass',key:'rice',dimension:'mass',quantity:500,state:'needed'}]);assert.deepEqual(result.coverage,{priced:2,total:2});assert.equal(result.complete,true);assert.ok(result.low>0);assert.ok(result.high>result.low);});
+test('unknown quantities stay explicit and never become zero-dollar food',()=>{const result=estimateGroceryBasket([{id:'rice|unknown',key:'rice',dimension:'unknown',quantity:null,state:'unknown'}]);assert.equal(result.low,null);assert.equal(result.coverage.priced,0);assert.equal(result.complete,false);});
+test('owned pantry items are excluded from bill estimates',()=>{const result=estimateGroceryBasket([{id:'rice|mass',key:'rice',dimension:'mass',quantity:0,state:'owned'}]);assert.equal(result.coverage.total,0);assert.equal(result.low,null);});
