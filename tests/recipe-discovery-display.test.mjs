@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 test('compatible incomplete search results remain inspectable but cannot enter plans or groceries',async()=>{
   const source=await readFile('app/page.tsx','utf8');
   assert.match(source,/const compatibleDiscoveredRecipe/);
-  assert.match(source,/compatibleRecipeSearchResults\.slice\(0, 12\)\.map/);
+  assert.match(source,/compatibleRecipeSearchResults\.map\(\(recipe\)/);
   assert.match(source,/Review recipe details/);
   assert.match(source,/Original source ↗/);
   assert.match(source,/hasAttributedRecipeSource\(recipe\.sourceUrl\)/);

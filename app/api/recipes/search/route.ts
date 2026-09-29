@@ -287,7 +287,7 @@ export async function GET(request: Request) {
               .filter((id): id is string => !!id),
           ),
         ),
-      ].slice(0, 36);
+      ].slice(0, 72);
       const ingredientDetails = await Promise.all(
         ingredientIds.map((id) =>
           providerJson(`${base}/lookup.php?i=${encodeURIComponent(id)}`).catch(() => ({
@@ -405,7 +405,7 @@ export async function GET(request: Request) {
       queryTokens = normalizedQuery
         .split(" ")
         .filter((token) => token.length > 1 && !searchStopWords.has(token));
-    const recipes = filterRecipesForVerifiedState(
+    const allSafeRecipes = filterRecipesForVerifiedState(
       [...creatorMatches, ...catalogRecipes]
         .filter(
           (recipe, index, list) =>
@@ -421,10 +421,15 @@ export async function GET(request: Request) {
         ({ exact: 0, close: 1, broad: 2 })[a.matchType] -
         { exact: 0, close: 1, broad: 2 }[b.matchType],
     );
+    const pageSize = 24;
+    // Ingredient and browse discovery already rotate their provider window by
+    // page above. Text search needs local pagination over its ranked pool.
+    const start = query ? page * pageSize : 0;
+    const recipes = allSafeRecipes.slice(start, start + pageSize);
     const counts = {
-      exact: recipes.filter((recipe) => recipe.matchType === "exact").length,
-      close: recipes.filter((recipe) => recipe.matchType === "close").length,
-      broad: recipes.filter((recipe) => recipe.matchType === "broad").length,
+      exact: allSafeRecipes.filter((recipe) => recipe.matchType === "exact").length,
+      close: allSafeRecipes.filter((recipe) => recipe.matchType === "close").length,
+      broad: allSafeRecipes.filter((recipe) => recipe.matchType === "broad").length,
     };
     const searchStatus = providerSearchStatus(providerSuccesses, providerFailures);
     return Response.json({
@@ -432,6 +437,12 @@ export async function GET(request: Request) {
       searchStatus,
       warning: searchStatus === "partial" ? "Some recipe sources could not be reached. These results may be incomplete; retry to search again." : null,
       counts,
+      page,
+      pageSize,
+      hasMore: query
+        ? start + recipes.length < allSafeRecipes.length
+        : recipes.length > 0,
+      totalCompatible: allSafeRecipes.length,
       query: query || null,
       provider: creatorMatches.length
         ? "TheMealDB + public creator descriptions (not independently verified)"

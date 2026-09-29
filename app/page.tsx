@@ -7487,6 +7487,8 @@ function Meals({
   const [recipeLibraryPage, setRecipeLibraryPage] = useState(0);
   const [recipeSearch, setRecipeSearch] = useState("");
   const [recipeSearchPending, setRecipeSearchPending] = useState(false);
+  const [recipeSearchPage, setRecipeSearchPage] = useState(0);
+  const [recipeSearchHasMore, setRecipeSearchHasMore] = useState(false);
   const requestedPlanGeneration = useRef(data.mealPrefs?.mealSchedule === undefined);
   const [recipePeriodDrafts,setRecipePeriodDrafts] = useState<Record<string,string>>({});
   const recipeSearchRequest = useRef<AbortController | null>(null);
@@ -7498,6 +7500,8 @@ function Meals({
     recipeSearchRequest.current.abort();
     recipeSearchRequest.current = null;
     setRecipeSearchPending(false);
+    setRecipeSearchPage(0);
+    setRecipeSearchHasMore(false);
     setRecipeSearchMessage("Search changed. Submit your new search; previous results are retained.");
   }, [recipeSearch]);
   const [recipeSearchResults, setRecipeSearchResults] = useState<
@@ -8068,9 +8072,10 @@ function Meals({
     }));
     setCustomFood("");
   };
-  const searchRecipeLibrary = async () => {
+  const searchRecipeLibrary = async (append = false) => {
     const query = recipeSearch.trim();
     if (!query || recipeSearchRequest.current) return;
+    const requestedPage = append ? recipeSearchPage + 1 : 0;
     // Discovery alone must never populate an empty saved meal calendar.
     requestedPlanGeneration.current = false;
     const controller = new AbortController();
@@ -8080,7 +8085,7 @@ function Meals({
     setRecipeSearchMessage(`Searching recipes for “${query}”…`);
     try {
       const response = await fetch(
-        `/api/recipes/search?q=${encodeURIComponent(query)}&creator=1`,
+        `/api/recipes/search?q=${encodeURIComponent(query)}&creator=1&page=${requestedPage}`,
         { signal: controller.signal },
       );
       const result = (await response.json()) as {
@@ -8088,6 +8093,9 @@ function Meals({
         counts?: { exact: number; close: number; broad: number };
         error?: string;
         warning?: string;
+        page?: number;
+        hasMore?: boolean;
+        totalCompatible?: number;
       };
       if (!response.ok)
         throw new Error(
@@ -8096,7 +8104,14 @@ function Meals({
       if (!isCurrent()) return;
       if (!Array.isArray(result.recipes)) throw new Error("Recipe search returned an incomplete response. Please retry.");
       const matches = decodeRecipeDiscovery(result).recipes;
-      setRecipeSearchResults(matches);
+      setRecipeSearchResults((current) =>
+        (append ? [...current, ...matches] : matches).filter(
+          (recipe, index, list) =>
+            list.findIndex((item) => item.id === recipe.id) === index,
+        ),
+      );
+      setRecipeSearchPage(requestedPage);
+      setRecipeSearchHasMore(Boolean(result.hasMore));
       const counts = result.counts || {
         exact: 0,
         close: 0,
@@ -8104,9 +8119,11 @@ function Meals({
       };
       setRecipeSearchMessage(
         !matches.length
-          ? `No recipe result was found for “${query}.” Try another dish, ingredient, cuisine, or appliance.`
+          ? append
+            ? `You’ve reached the end of the currently available “${query}” recipes. Search another dish or ingredient to keep discovering.`
+            : `No recipe result was found for “${query}.” Try another dish, ingredient, cuisine, or appliance.`
           : counts.exact
-            ? `${counts.exact} exact match${counts.exact === 1 ? "" : "es"}, ${counts.close} close, and ${counts.broad} broader result${counts.broad === 1 ? "" : "s"} for “${query}.”`
+            ? `${counts.exact} exact match${counts.exact === 1 ? "" : "es"}, ${counts.close} close, and ${counts.broad} broader result${counts.broad === 1 ? "" : "s"} for “${query}.”${append ? " More compatible recipes were added." : ""}`
             : `No exact “${query}” recipe was found. Showing ${counts.close} close and ${counts.broad} broader result${counts.close + counts.broad === 1 ? "" : "s"}, clearly labeled.`,
       );
       setLiveRecipes((current) =>
@@ -12167,7 +12184,7 @@ function Meals({
                 placeholder="Search dishes, ingredients, cuisine, appliance…"
               />
               <button
-                onClick={searchRecipeLibrary}
+                onClick={() => searchRecipeLibrary(false)}
                 disabled={recipeSearchPending || !recipeSearch.trim()}
               >
                 Search recipes
@@ -12179,8 +12196,16 @@ function Meals({
                 }}
                 disabled={liveRecipesLoading}
               >
-                Load more recipes
+                Browse more recipes
               </button>
+              {recipeSearchResults.length > 0 && recipeSearchHasMore && (
+                <button
+                  onClick={() => searchRecipeLibrary(true)}
+                  disabled={recipeSearchPending}
+                >
+                  Load more matching recipes
+                </button>
+              )}
             </div>
             {recipeSearchMessage && (
               <p className="recipe-search-message" role="status">
@@ -12217,7 +12242,7 @@ function Meals({
               </div>
               {!recipeSearchPending && (
                 <div className="recipe-result-grid">
-                  {compatibleRecipeSearchResults.slice(0, 12).map((recipe) => {
+                  {compatibleRecipeSearchResults.map((recipe) => {
                     const completeness=recipeCompleteness(recipe);
                     return (
                     <article key={recipe.id}>
