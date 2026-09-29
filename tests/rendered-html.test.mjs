@@ -128,7 +128,7 @@ test("trending discovery is attributed, restriction-first, and import-safe", asy
     ),
   ]);
   assert.match(page, /Trending Now, chosen for you/);
-  assert.match(page, /Popularity never overrides/);
+  assert.match(page, /popularity never[\s\S]*overrides/i);
   assert.match(page, /safeTrendingRecipes/);
   assert.match(page, /Verify halal certification by brand/);
   assert.match(page, /Import a recipe link/);

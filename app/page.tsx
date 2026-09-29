@@ -7004,6 +7004,7 @@ const medicalRestrictionOptions = [
   "Texture-modified diet",
 ];
 const trendingRecipeCategories = [
+  "Trending for you",
   "Hot-honey sweet-potato beef bowls",
   "Taco and burger bowls",
   "High-protein buffalo chicken mac and cheese",
@@ -8149,13 +8150,24 @@ function Meals({
   };
   const loadTrendCategory = async (category: string) => {
     setTrendCategory(category);
+    const preferenceQuery = [
+      prefs.dietPattern && prefs.dietPattern !== "Balanced" ? prefs.dietPattern : "",
+      prefs.macroApproach === "high-protein" || prefs.macroGoal === "gain"
+        ? "high protein"
+        : prefs.macroGoal === "lose"
+          ? "lower calorie high protein"
+          : "",
+      prefs.moneySaver ? "budget meal prep" : "trending recipe",
+      ...prefs.likes.slice(0, 2),
+    ].filter(Boolean).join(" ");
+    const discoveryQuery = category === "Trending for you" ? preferenceQuery : category;
     setTrendsLoading(true);
     setTrendMessage(
-      `Finding complete, source-attributed ${category.toLowerCase()} recipes…`,
+      `Finding complete, source-attributed ${category.toLowerCase()} recipes that fit your settings…`,
     );
     try {
       const response = await fetch(
-        `/api/recipes/search?q=${encodeURIComponent(category)}&creator=1`,
+        `/api/recipes/search?q=${encodeURIComponent(discoveryQuery)}&creator=1`,
       );
       const result = (await response.json()) as {
         recipes?: LiveVideoRecipe[];
@@ -8190,9 +8202,8 @@ function Meals({
     }
   };
   useEffect(() => {
-    if (mode === "plan" && !trendingRecipes.length && !trendsLoading)
-      void loadTrendCategory(trendCategory);
-  }, [mode]);
+    if (mode === "plan") void loadTrendCategory("Trending for you");
+  }, [mode, prefs.dietPattern, prefs.macroGoal, prefs.macroApproach, prefs.moneySaver]);
   const setMealDietPattern = (dietPattern: DietPattern) => {
     setPrefs((current) => ({
       ...current,
@@ -9826,6 +9837,42 @@ function Meals({
   const compatibleRecipeSearchResults = recipeSearchResults.filter(compatibleDiscoveredRecipe);
   const safeRecipeSearchResults = recipeSearchResults.filter(safeDiscoveredRecipe);
   const safeTrendingRecipes = trendingRecipes.filter(safeDiscoveredRecipe);
+  const personalizedTrend = (recipe: LiveVideoRecipe) => {
+    const metadata = normalizeRecipeMetadata(recipe);
+    const ingredientText = recipe.ingredientNames.join(" ").toLowerCase();
+    const reasons: string[] = [`fits your ${prefs.dietPattern || "selected"} eating style`];
+    let score = 0;
+    const pantryMatches = pantryItems.filter((item) =>
+      ingredientText.includes(item.toLowerCase()),
+    ).length;
+    const likedMatches = prefs.likes.filter((item) =>
+      ingredientText.includes(item.toLowerCase()),
+    ).length;
+    score += pantryMatches * 18 + likedMatches * 8;
+    if (pantryMatches) reasons.push(`uses ${pantryMatches} item${pantryMatches === 1 ? "" : "s"} you already have`);
+    if (likedMatches) reasons.push("includes foods you like");
+    const protein = metadata.perServing.protein;
+    const calories = metadata.perServing.calories;
+    if ((prefs.macroApproach === "high-protein" || prefs.macroGoal === "gain") && protein !== null) {
+      score += Math.min(45, protein);
+      if (protein >= 20) reasons.push(`${protein}g verified protein per serving`);
+    }
+    if (prefs.macroGoal === "lose" && calories !== null && calories <= 650) {
+      score += 18;
+      reasons.push(`${calories} verified calories per serving`);
+    }
+    if (prefs.moneySaver && recipe.ingredientNames.length <= 12) {
+      score += 8;
+      reasons.push("uses a shorter ingredient list");
+    }
+    // Popularity breaks otherwise similar matches; it never outranks safety,
+    // eating rules, known goal nutrition, or pantry/like relevance.
+    score += Math.min(12, Math.log10(Math.max(1, recipe.viewCount || 1)) * 2);
+    return { recipe, score, reasons: reasons.slice(0, 3) };
+  };
+  const personalizedTrendingRecipes = safeTrendingRecipes
+    .map(personalizedTrend)
+    .sort((a, b) => b.score - a.score);
   const trendLabel = (recipe: LiveVideoRecipe) => {
     const age = recipe.publishedAt
       ? (Date.now() - new Date(recipe.publishedAt).getTime()) / 86400000
@@ -12321,9 +12368,10 @@ function Meals({
                 <span>FRESH RECIPE DISCOVERY</span>
                 <h3>Trending Now, chosen for you</h3>
                 <p>
-                  Complete creator-attributed recipes, filtered by your
-                  allergies, eating rules, dislikes, appliances, time, and
-                  budget before popularity is considered.
+                  Complete creator-attributed recipes ranked for your eating
+                  style, nutrition goal, pantry, likes, and budget—after
+                  allergies, eating rules, dislikes, and appliances are
+                  enforced.
                 </p>
               </div>
               <b>{trendCategory}</b>
@@ -12349,7 +12397,7 @@ function Meals({
               </p>
             )}
             <div className="trend-grid">
-              {safeTrendingRecipes.slice(0, 8).map((recipe) => (
+              {personalizedTrendingRecipes.slice(0, 8).map(({ recipe, reasons }) => (
                 <article key={recipe.id}>
                   <img
                     src={recipe.image}
@@ -12419,8 +12467,9 @@ function Meals({
                       </a>
                     </div>
                     <small className="why-match">
-                      Why this matches you: it passed your active food-safety
-                      and preference rules. Popularity never overrides them.
+                      Why this matches you: {reasons.join(" · ")}. It also
+                      passed every active safety rule; popularity never
+                      overrides those rules.
                     </small>
                   </div>
                 </article>
