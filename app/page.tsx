@@ -296,6 +296,7 @@ type KitchenDetection = {
   confidence: "high" | "medium" | "low";
   partial: boolean;
   evidence?: string;
+  visibleText?: string;
 };
 type OutdoorActivity = "Run" | "Jog" | "Walk" | "Bike ride";
 type RoutePoint = { lat: number; lng: number; time: number; accuracy: number; segmentStart?: boolean };
@@ -523,14 +524,23 @@ const prepareKitchenImage = (file: File) =>
       const image = new Image();
       image.onerror = () => reject(new Error(`Could not open ${file.name}.`));
       image.onload = () => {
-        const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+        // Preserve small and partially cropped package text. Resolution is
+        // favored over aggressive JPEG compression, while the server still
+        // enforces a strict per-image payload ceiling.
+        const scale = Math.min(1, 2600 / Math.max(image.width, image.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(image.width * scale));
         canvas.height = Math.max(1, Math.round(image.height * scale));
         canvas
           .getContext("2d")
           ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.84));
+        let quality = 0.92;
+        let encoded = canvas.toDataURL("image/jpeg", quality);
+        while (encoded.length > 1_900_000 && quality > 0.6) {
+          quality -= 0.08;
+          encoded = canvas.toDataURL("image/jpeg", quality);
+        }
+        resolve(encoded);
       };
       image.src = String(reader.result);
     };
@@ -3473,7 +3483,9 @@ function Builder({
                 <small>
                   Flow can securely inspect each photo for clear, background,
                   and partially visible items. You confirm every detection
-                  before it becomes pantry inventory.
+                  before it becomes pantry inventory. For crowded shelves,
+                  add one full view plus overlapping close-ups with labels
+                  facing the camera.
                 </small>
               </div>
               <label className="kitchen-photo-upload">
@@ -3609,6 +3621,10 @@ function Builder({
                                 {item.confidence} confidence
                                 {item.partial ? " · partially visible" : ""}
                                 {item.quantity ? ` · ${item.quantity}` : ""}
+                                {item.visibleText
+                                  ? ` · visible label: “${item.visibleText}”`
+                                  : ""}
+                                {item.evidence ? ` · ${item.evidence}` : ""}
                               </small>
                             </button>
                           );
@@ -10862,7 +10878,9 @@ function Meals({
                         When you choose Analyze, compressed copies are sent
                         securely for one-time inventory detection and are not
                         saved to another user’s profile. You confirm every item
-                        before Flow uses it.
+                        before Flow uses it. A full view plus overlapping
+                        close-ups works best for half-hidden labels and deep
+                        shelves.
                       </small>
                     </div>
                     <label className="kitchen-photo-upload">
@@ -11000,6 +11018,12 @@ function Meals({
                                         : ""}
                                       {item.quantity
                                         ? ` · ${item.quantity}`
+                                        : ""}
+                                      {item.visibleText
+                                        ? ` · visible label: “${item.visibleText}”`
+                                        : ""}
+                                      {item.evidence
+                                        ? ` · ${item.evidence}`
                                         : ""}
                                     </small>
                                   </button>
