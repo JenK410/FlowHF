@@ -1986,7 +1986,7 @@ function Welcome({
         </div>
         <span>Wellness that adapts to you.</span>
       </nav>
-      <section>
+      <section className="welcome-hero">
         <div className="welcome-art">
           <div className="flow-ring">
             <i>✦</i>
@@ -1997,18 +1997,12 @@ function Welcome({
           </div>
         </div>
         <div className="welcome-copy">
-          <span className="eyebrow">WELCOME TO FLOW HEALTH &amp; FITNESS</span>
-          <h1>
-            Your body.
-            <br />
-            Your goals.
-            <br />
-            <em>Your flow.</em>
-          </h1>
+          <span className="eyebrow">MOVE · NOURISH · GROW · FLOW</span>
+          <h1>Fitness that adapts when life doesn&apos;t follow the plan.</h1>
           <p>
-            Tell us what you want in everyday language. Flow creates movement
-            and meal plans around your body, preferences, environment, and
-            experience.
+            Get personalized home or gym workouts, flexible weekly planning,
+            and judgment-free progress tracking—even when your schedule,
+            energy, or equipment changes.
           </p>
           <button
             className="primary"
@@ -2018,7 +2012,7 @@ function Welcome({
               setShowAccount(true);
             }}
           >
-            Create my FlowHF account <span>→</span>
+            Build my personalized Flow <span>→</span>
           </button>
           <div className="welcome-auth-actions">
             <button
@@ -2033,12 +2027,46 @@ function Welcome({
             </button>
           </div>
           <small>
-            An account is required so your answers, subscription, plans, and
-            progress always stay connected.
+            Start with a focused questionnaire. Your answers and progress stay
+            connected securely to your account across devices.
           </small>
         </div>
       </section>
-      <footer>Wellness that adapts to you · Flow Health &amp; Fitness</footer>
+      <section className="welcome-value" aria-labelledby="welcome-value-title">
+        <div className="welcome-section-heading">
+          <span className="eyebrow">BUILT FOR REAL LIFE</span>
+          <h2 id="welcome-value-title">A plan you can keep using when the week changes</h2>
+          <p>FlowHF is designed for beginners and returning exercisers who want clear guidance without rigid, all-or-nothing rules.</p>
+        </div>
+        <div className="welcome-benefits">
+          <article><span aria-hidden="true">01</span><h3>Tell Flow what you want</h3><p>Use everyday language. Flow turns your goals, ability, schedule, and available equipment into a structured plan.</p></article>
+          <article><span aria-hidden="true">02</span><h3>Adjust the day—not the goal</h3><p>Short on time, low on energy, or missing equipment? Adjust My Day helps reshape the session around today.</p></article>
+          <article><span aria-hidden="true">03</span><h3>See honest progress</h3><p>Track completed movement, active minutes, check-ins, and consistency from real saved activity—not made-up trends.</p></article>
+        </div>
+      </section>
+      <section className="welcome-membership" aria-labelledby="welcome-membership-title">
+        <div>
+          <span className="eyebrow">FLOW+</span>
+          <h2 id="welcome-membership-title">Your personalized plan, meals, and progress in one place</h2>
+          <p>Complete onboarding first and preview your Flow before choosing to unlock the full experience.</p>
+          <ul>
+            <li>Personalized workouts with live guidance and substitutions</li>
+            <li>Meal planning, complete recipes, pantry, and grocery tools</li>
+            <li>Schedule-aware adaptations and progress check-ins</li>
+            <li>Secure account sync and Stripe billing management</li>
+          </ul>
+        </div>
+        <div className="welcome-price-card">
+          <span>FLOW+ MONTHLY</span>
+          <p><b>$11.11</b><small>/ month</small></p>
+          <strong>Start with a 7-day trial</strong>
+          <small>You review your generated preview first, then confirm the trial securely with Stripe. $11.11/month begins after 7 days unless you cancel before the trial ends.</small>
+          <button className="primary" onClick={(event) => { accountOpenerRef.current = event.currentTarget; setAuthMode("signup"); setShowAccount(true); }}>
+            Create my account <span>→</span>
+          </button>
+        </div>
+      </section>
+      <footer>Fitness that adapts when life doesn&apos;t follow the plan · Flow Health &amp; Fitness</footer>
       {showAccount && (
         <div
           className="account-modal-backdrop"
@@ -4414,6 +4442,7 @@ function SubscriptionGate({
           <b>11.11</b>
           <em>/ month</em>
         </div>
+        <p className="subscription-trial"><b>7 days included</b> · Then $11.11/month unless canceled before the trial ends.</p>
         <ul>
           <li>Full personalized meal planning, recipes, and grocery tools</li>
           <li>Full workout programming and exercise guidance</li>
@@ -4425,7 +4454,7 @@ function SubscriptionGate({
           disabled={loading}
           onClick={() => void checkout()}
         >
-          {loading ? "Please wait…" : "Upgrade to Flow+ securely"}
+          {loading ? "Please wait…" : "Start my 7-day trial securely"}
         </button>
         <button
           className="continue-free"

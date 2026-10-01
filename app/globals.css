@@ -3566,3 +3566,31 @@ main {
   .home .run-start-button {flex-wrap:wrap;font-size:var(--type-control)}
   .home .run-start-button span {font-size:var(--type-status)}
 }
+
+/* Public sales path: calm, specific value before account creation. */
+.welcome-screen{gap:clamp(54px,8vw,96px);overflow-x:hidden}
+.welcome-screen>.welcome-hero{min-height:calc(100svh - 150px);flex:none;padding-block:clamp(36px,7vw,82px)}
+.welcome-copy h1{max-width:650px;font-size:clamp(46px,6vw,76px);line-height:.98;text-wrap:balance}
+.welcome-copy>p{font-size:clamp(14px,1.25vw,17px)}
+.welcome-value,.welcome-membership{display:block!important;flex:none!important;width:min(100%,1120px)!important;margin:0 auto!important}
+.welcome-section-heading{max-width:720px;margin:0 auto 28px;text-align:center}
+.welcome-section-heading h2,.welcome-membership h2{margin:8px 0 12px;font:700 clamp(34px,4.6vw,54px)/1.02 "Cormorant Garamond",Georgia,serif;letter-spacing:-.03em;color:var(--ink);text-wrap:balance}
+.welcome-section-heading p,.welcome-membership>div:first-child>p{color:var(--muted);line-height:1.65}
+.welcome-benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.welcome-benefits article{min-width:0;padding:clamp(20px,3vw,30px);border:1px solid #d8e9e3;border-radius:20px;background:rgba(255,255,255,.86);box-shadow:0 12px 34px rgba(40,84,70,.06)}
+.welcome-benefits article>span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e2f6ee;color:#34765f;font-size:10px;font-weight:900}
+.welcome-benefits h3{margin:18px 0 8px;font:700 25px/1.05 "Cormorant Garamond",Georgia,serif;color:var(--ink)}
+.welcome-benefits p{margin:0;color:var(--muted);font-size:11px;line-height:1.65}
+.welcome-membership{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr)!important;gap:clamp(26px,6vw,72px)!important;align-items:center!important;padding:clamp(26px,5vw,54px)!important;border:1px solid #cee5dc;border-radius:28px;background:linear-gradient(135deg,#fff,#eaf8f2);box-shadow:0 22px 65px rgba(43,91,75,.09)}
+.welcome-membership ul{display:grid;gap:10px;margin:22px 0 0;padding:0;list-style:none}
+.welcome-membership li{position:relative;padding-left:24px;color:#4e665d;font-size:11px;line-height:1.5}
+.welcome-membership li:before{content:"✓";position:absolute;left:0;color:#409273;font-weight:900}
+.welcome-price-card{padding:26px;border:1px solid #d7e7e1;border-radius:21px;background:#fff;box-shadow:0 14px 36px rgba(45,89,75,.08)}
+.welcome-price-card>span{font-size:9px;letter-spacing:1.4px;color:#4b9279;font-weight:900}
+.welcome-price-card>p{display:flex;align-items:baseline;gap:6px;margin:13px 0 16px;color:var(--ink)}
+.welcome-price-card>p b{font:700 52px/1 "Cormorant Garamond",Georgia,serif}.welcome-price-card>p small{color:var(--muted)}
+.welcome-price-card>strong,.welcome-price-card>small{display:block}.welcome-price-card>strong{font-size:11px}.welcome-price-card>small{margin:6px 0 18px;color:var(--muted);font-size:9px;line-height:1.55}
+.welcome-price-card .primary{width:100%;margin:0}.welcome-screen footer{padding:4px 0 14px}
+.subscription-trial{margin:-5px auto 20px;padding:10px 12px;border-radius:10px;background:#eaf8f2;color:#376e5c;font-size:10px;line-height:1.5}.subscription-trial b{color:#276c55}
+@media(max-width:900px){.welcome-screen>.welcome-hero{min-height:auto}.welcome-benefits{grid-template-columns:1fr}.welcome-membership{grid-template-columns:1fr!important}.welcome-copy h1{margin-inline:auto;font-size:clamp(42px,10vw,62px)}}
+@media(max-width:520px){.welcome-screen{gap:54px}.welcome-screen>.welcome-hero{padding-block:22px}.welcome-value,.welcome-membership{border-radius:20px}.welcome-membership{padding:22px 16px!important}.welcome-benefits article{padding:20px}.welcome-price-card{padding:20px}.welcome-price-card>p b{font-size:46px}}

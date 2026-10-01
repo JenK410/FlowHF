@@ -14,6 +14,16 @@ test("Free Flow and Flow+ are presented without blocking the free home experienc
   assert.doesNotMatch(page, /const lockedScreens:[\s\S]{0,160}"home"/);
 });
 
+test("public sales path uses the approved adaptive positioning, unchanged price, and trial", async () => {
+  const page = await read("../app/page.tsx");
+  assert.match(page, /Fitness that adapts when life doesn/);
+  assert.match(page, /flexible weekly planning/);
+  assert.match(page, /Adjust My Day helps reshape the session/);
+  assert.match(page, /<b>\$11\.11<\/b>/);
+  assert.match(page, /7-day trial/);
+  assert.doesNotMatch(page, /\$12\.99|\$79\.99|founding annual/i);
+});
+
 test("account recovery, policy review, and direct feature recovery remain available", async () => {
   const [page, today, onboarding] = await Promise.all([
     read("../app/page.tsx"),
@@ -62,6 +72,8 @@ test("checkout enforces the displayed price and isolates sandbox credentials", a
   assert.match(checkout, /identityConfig\(entitlement,true\)/);
   assert.match(checkout, /assertCanonicalPrice\(price,config\)/);
   assert.match(domain, /unit_amount!==1111/);
+  assert.match(domain, /trial_period_days/);
+  assert.match(domain, /trialDays:7/);
   assert.match(domain, /interval!=='month'/);
   assert.match(domain, /identity.qaPayment===true\?'test':'live'/);
   assert.match(domain, /STRIPE_TEST_RESTRICTED_KEY/);
