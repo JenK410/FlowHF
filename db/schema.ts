@@ -172,3 +172,31 @@ export const favoriteStores = sqliteTable(
   },
   (t) => [index("favorite_stores_profile_idx").on(t.profileId)],
 );
+
+export const productEvents = sqliteTable(
+  "product_events",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    anonymousId: text("anonymous_id"),
+    profileId: text("profile_id").references(() => profiles.id, {
+      onDelete: "cascade",
+    }),
+    environment: text("environment").notNull().default("production"),
+    acquisitionSource: text("acquisition_source"),
+    campaign: text("campaign"),
+    deviceClass: text("device_class"),
+    appVersion: text("app_version").notNull(),
+    metadataJson: text("metadata_json"),
+    occurredAt: text("occurred_at").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("product_events_name_time_idx").on(t.name, t.occurredAt),
+    index("product_events_profile_time_idx").on(t.profileId, t.occurredAt),
+    index("product_events_anonymous_time_idx").on(t.anonymousId, t.occurredAt),
+    index("product_events_source_time_idx").on(t.acquisitionSource, t.occurredAt),
+  ],
+);

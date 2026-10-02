@@ -5,6 +5,7 @@ import {getDb} from '../../../../db';
 import {profiles,subscriptions,stripeWebhookEvents,accessGrants} from '../../../../db/schema';
 import {modeConfig,createBillingClient,billingFailure} from '../../../../lib/billing-server';
 import {BillingError,BILLING_NO_STORE,verifyStripeSignature,parseVerifiedBillingEvent,eventSubscriptionId,reconcileSubscriptionSnapshot,billingTransactionStatements,assertCanonicalPrice,existingRenewalPriceId,assertExistingFlowPlusPrice} from '../../../../lib/billing-lifecycle.mjs';
+import {analyticsInsertStatement,stripeLifecycleEvents} from '../../../../lib/product-analytics.mjs';
 
 export async function processBillingWebhook(request:Request,mode:'live'|'test') {
  try {
@@ -41,6 +42,10 @@ export async function processBillingWebhook(request:Request,mode:'live'|'test') 
   if(renewalPriceId) assertExistingFlowPlusPrice(price,renewalPriceId,mode);else assertCanonicalPrice(price,config);
   const revisionTime=new Date(Math.max(Date.now(),Date.parse(existing.updatedAt)+1)).toISOString();
   const statements=billingTransactionStatements({event,profile,existing,next,nonce:revisionTime,updatedAt:revisionTime});
+  if(mode==='live'&&profile.verifiedEmail?.trim().toLowerCase()!=='jenniferkolar410@gmail.com') {
+   const occurredAt=Number.isFinite(event.created)?new Date(event.created*1000).toISOString():revisionTime;
+   for(const name of stripeLifecycleEvents(event,next,existing)) statements.push(analyticsInsertStatement({id:`analytics:${event.id}:${name}`,name,profileId:profile.id,environment:'production',appVersion:'stripe-webhook-v1',metadata:{reason:event.type},occurredAt}));
+  }
   const database=env.DB;if(!database) throw new BillingError('Billing reconciliation storage is unavailable.',503);
   let result;
   try {result=await database.batch(statements.map((statement:{sql:string;params:(string|null)[]})=>database.prepare(statement.sql).bind(...statement.params)));}

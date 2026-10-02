@@ -35,7 +35,7 @@ import { preserveWorkoutHistory, preserveCheckinHistory, preserveWorkoutFeedback
 import { exerciseIdentity, substitutionChoices, substituteExercise } from "../lib/workout-substitutions.mjs";
 import { MEASUREMENT_KINDS, normalizedMetric, appendMetricRecord, projectMetricHistory, weeklyFlowReview } from "../lib/progress-records.mjs";
 import {projectOutdoorProgress,upsertOutdoorRecord,verifiedRouteSeconds} from "../lib/outdoor-progress.mjs";
-import {WORKOUT_RATINGS,validateWorkoutFeedback,projectWorkoutFeedback} from "../lib/workout-feedback.mjs";
+import {WORKOUT_RATINGS,WORKOUT_FRICTION,validateWorkoutFeedback,projectWorkoutFeedback} from "../lib/workout-feedback.mjs";
 import {performanceExerciseId,adaptationProfile,adaptationLocks} from "../lib/workout-adaptation.mjs";
 import {normalizeAccountFrame,createAccountFrameGuard,ownedAccountWrite,requestIdentityMatches,createMediaURLPool} from "../lib/account-frame.mjs";
 import {accountEnvelope,createAccountSaveQueue,safeAccountReplay} from '../lib/account-revision.mjs';
@@ -91,6 +91,35 @@ const premiumFetch = async (
   if (refreshed.error || !refreshedToken) return response;
   response = await requestWithToken(refreshedToken);
   return response;
+};
+
+const ANALYTICS_VERSION="flowhf-web-130";
+const analyticsAnonymousId=()=>{
+ if(typeof window==='undefined') return 'server';
+ const key='flowhf:analytics-id',existing=localStorage.getItem(key);
+ if(existing&&/^[A-Za-z0-9:_-]{8,100}$/.test(existing)) return existing;
+ const created=`visitor:${crypto.randomUUID()}`;localStorage.setItem(key,created);return created;
+};
+const analyticsAttribution=()=>{
+ if(typeof window==='undefined') return {source:'direct',campaign:'none'};
+ const key='flowhf:analytics-attribution';
+ try {
+  const saved=JSON.parse(localStorage.getItem(key)||'null');
+  if(saved&&typeof saved.source==='string'&&typeof saved.campaign==='string') return saved;
+ } catch { /* Replace malformed device-only attribution. */ }
+ const params=new URLSearchParams(location.search),clean=(value:string,max:number)=>value.replace(/[^A-Za-z0-9:_-]/g,'_').slice(0,max);
+ const attribution={source:clean(params.get('utm_source')||params.get('ref')||'direct',100),campaign:clean(params.get('utm_campaign')||'none',120)};
+ localStorage.setItem(key,JSON.stringify(attribution));
+ return attribution;
+};
+const trackProductEvent=async(name:string,metadata:Record<string,string|number>={})=>{
+ try {
+  if(typeof window==='undefined') return;
+  const {source,campaign}=analyticsAttribution();
+  const session=supabase?(await supabase.auth.getSession()).data.session:null,headers:Record<string,string>={'content-type':'application/json'};
+  if(session?.access_token) headers.authorization=`Bearer ${session.access_token}`;
+  await fetch('/api/analytics/event',{method:'POST',headers,keepalive:true,body:JSON.stringify({id:`event:${crypto.randomUUID()}`,name,anonymousId:analyticsAnonymousId(),appVersion:ANALYTICS_VERSION,occurredAt:new Date().toISOString(),acquisitionSource:source,campaign,deviceClass:innerWidth<600?'mobile':innerWidth<1000?'tablet':'desktop',metadata})});
+ } catch { /* Analytics never blocks the customer journey. */ }
 };
 
 type Screen =
@@ -1765,6 +1794,11 @@ export default function FlowFitness() {
                 const previousSessions = current.workoutSessions || [];
                 const sessions = appendCompletedSession(previousSessions, session);
                 if (sessions === previousSessions) return current;
+                const sequence=sessions.length;
+                queueMicrotask(()=>{
+                  void trackProductEvent("workout_completed",{sequence});
+                  if(sequence===2) void trackProductEvent("second_workout_completed",{sequence});
+                });
                 return {
                   ...current,
                   partialWorkout: undefined,
@@ -1930,6 +1964,19 @@ function Welcome({
   );
   const accountOpenerRef = useRef<HTMLButtonElement | null>(null);
   const accountDialogRef = useRef<HTMLElement | null>(null);
+  const pricingRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    void trackProductEvent("landing_viewed", { screen: "welcome" });
+    const section=pricingRef.current;
+    if(!section) return;
+    let recorded=false;
+    const observer=new IntersectionObserver(entries=>{
+      if(!recorded&&entries.some(entry=>entry.isIntersecting)) {
+        recorded=true;void trackProductEvent("pricing_viewed",{screen:"welcome"});observer.disconnect();
+      }
+    },{threshold:.35});
+    observer.observe(section);return()=>observer.disconnect();
+  }, []);
   const closeAccount = () => {
     setShowAccount(false);
     requestAnimationFrame(() => accountOpenerRef.current?.focus());
@@ -2010,6 +2057,7 @@ function Welcome({
               accountOpenerRef.current = event.currentTarget;
               setAuthMode("signup");
               setShowAccount(true);
+              void trackProductEvent("signup_started", { method: "hero" });
             }}
           >
             Build my personalized Flow <span>→</span>
@@ -2044,7 +2092,7 @@ function Welcome({
           <article><span aria-hidden="true">03</span><h3>See honest progress</h3><p>Track completed movement, active minutes, check-ins, and consistency from real saved activity—not made-up trends.</p></article>
         </div>
       </section>
-      <section className="welcome-membership" aria-labelledby="welcome-membership-title">
+      <section ref={pricingRef} className="welcome-membership" aria-labelledby="welcome-membership-title">
         <div>
           <span className="eyebrow">FLOW+</span>
           <h2 id="welcome-membership-title">Your personalized plan, meals, and progress in one place</h2>
@@ -2061,7 +2109,7 @@ function Welcome({
           <p><b>$11.11</b><small>/ month</small></p>
           <strong>Start with a 7-day trial</strong>
           <small>You review your generated preview first, then confirm the trial securely with Stripe. $11.11/month begins after 7 days unless you cancel before the trial ends.</small>
-          <button className="primary" onClick={(event) => { accountOpenerRef.current = event.currentTarget; setAuthMode("signup"); setShowAccount(true); }}>
+          <button className="primary" onClick={(event) => { accountOpenerRef.current = event.currentTarget; setAuthMode("signup"); setShowAccount(true); void trackProductEvent("signup_started", { method: "pricing" }); }}>
             Create my account <span>→</span>
           </button>
         </div>
@@ -2177,8 +2225,10 @@ function AuthPanel({
         },
       });
       if (error) setMessage(error.message);
-      else if (data.session && data.user)
+      else if (data.session && data.user) {
+        await trackProductEvent("signup_completed", { method: "email" });
         await onAuthenticated(data.user, true);
+      }
       else {
         setConfirmationEmail(email.trim().toLowerCase());
         setMessage("");
@@ -2189,7 +2239,15 @@ function AuthPanel({
         password,
       });
       if (error) setMessage(error.message);
-      else if (data.user) await onAuthenticated(data.user, false);
+      else if (data.user) {
+        let completedSignup=false;
+        try {
+          const pending=JSON.parse(localStorage.getItem(pendingSignupKey)||'null');
+          completedSignup=pending?.pendingEmail===email.trim().toLowerCase();
+        } catch { /* A malformed device draft cannot grant account state. */ }
+        if(completedSignup) await trackProductEvent("signup_completed", { method: "email_confirmation" });
+        await onAuthenticated(data.user, false);
+      }
     }
     setBusy(false);
   };
@@ -2457,7 +2515,7 @@ function DayAdjuster({data,setData,go,workoutId}:{data:Saved;setData:Dispatch<Se
     setData(current=>{
       if(signature(current)!==preview.signature){queueMicrotask(()=>setMessage('Another change finished first. Review again; nothing was changed.'));return current;}
       const next=appendDayEvent(current,preview.event) as Saved;
-      queueMicrotask(()=>setMessage('Temporary adjustment added. Account sync is pending; your base Flow is unchanged.'));return next;
+      queueMicrotask(()=>{setMessage('Temporary adjustment added. Account sync is pending; your base Flow is unchanged.');void trackProductEvent('adjust_my_day_used',{reason:preview.event.action});});return next;
     });setPreview(null);saveLock.current=false;
   };
   const resume=(id:string)=>{
@@ -2991,6 +3049,7 @@ function Builder({
   const next = async () => {
     if (!canContinue) return;
     if (step < 20) {
+      if(step===1) void trackProductEvent("onboarding_started",{screen:"builder"});
       const updated = { ...draft, onboardingStep: step + 1 };
       setDraft(updated);
       setStep(step + 1);
@@ -3008,6 +3067,8 @@ function Builder({
     };
     setData(completed);
     await persistOnboarding(completed);
+    await trackProductEvent("onboarding_completed",{screen:"builder"});
+    await trackProductEvent("plan_generated",{screen:"builder"});
     go("subscribe");
   };
   return (
@@ -4405,6 +4466,7 @@ function SubscriptionGate({
       }
       if (!response.ok || !result.url)
         throw new Error(result.error || "Checkout could not be started.");
+      await trackProductEvent("checkout_started",{method:"stripe_checkout"});
       location.assign(result.url);
     } catch (error) {
       if(!currentBilling()) return;
@@ -5593,6 +5655,7 @@ function Live({
   }, 0))));
   const sessionId = useRef(restored?.id || newPrivateId("session"));
   const startedAt = useRef(restored?.startedAt || new Date().toISOString());
+  useEffect(()=>{void trackProductEvent("workout_started",{screen:"live_workout"});},[]);
   const clockNow = () => performance.now();
   const clockRef = useRef(createWorkoutClock({
     ...restored, originalTargetSeconds: ex.seconds || 0,
@@ -6230,18 +6293,19 @@ const format = (s: number) =>
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 type BodyMetricRecord = {id:string;date:string;localDay:string;timeZone:string;kind:string;value:number;unit:string;normalizedValue?:number;normalizedUnit?:string};
-type WorkoutFeedbackRecord = {id:string;sessionId:string;workoutId:string;exerciseId?:string|null;rating:string;notes?:string;date:string};
+type WorkoutFeedbackRecord = {id:string;sessionId:string;workoutId:string;exerciseId?:string|null;rating:string;friction?:string;notes?:string;date:string};
 function WorkoutFeedbackRecorder({data,setData}:{data:Saved;setData:(data:Saved)=>void}) {
   const sessions:WorkoutSession[]=projectWorkoutHistory(data.workoutSessions || []).sessions;
-  const [sessionId,setSessionId]=useState(sessions.at(-1)?.id || ''),[exerciseId,setExerciseId]=useState(''),[rating,setRating]=useState(''),[notes,setNotes]=useState(''),[message,setMessage]=useState('');
+  const [sessionId,setSessionId]=useState(sessions.at(-1)?.id || ''),[exerciseId,setExerciseId]=useState(''),[rating,setRating]=useState(''),[friction,setFriction]=useState(''),[notes,setNotes]=useState(''),[message,setMessage]=useState('');
   const saveLock=useRef(false),session=sessions.find(item=>item.id===sessionId);
   const choices=[...new Map((session?.performances || []).filter(p=>p.exerciseId).map(p=>[p.exerciseId!,p.exerciseName])).entries()];
   const feedback=projectWorkoutFeedback(data.workoutFeedback || [],sessions);
   const save=(event:FormEvent)=>{
     event.preventDefault();if(saveLock.current || !session) return;
     try {
-      const record=validateWorkoutFeedback({id:crypto.randomUUID(),sessionId,workoutId:session.workoutId,exerciseId:exerciseId || null,rating,notes:notes.trim(),date:new Date().toISOString()},sessions);
+      const record=validateWorkoutFeedback({id:crypto.randomUUID(),sessionId,workoutId:session.workoutId,exerciseId:exerciseId || null,rating,friction,notes:notes.trim(),date:new Date().toISOString()},sessions);
       saveLock.current=true;setData({...data,workoutFeedback:[...(data.workoutFeedback || []),record]});setNotes('');
+      void trackProductEvent('feedback_submitted',{screen:'progress'});
       setMessage(rating==='Something hurt' ? 'Pain report added. No progression will be suggested for this workout. Seek appropriate professional evaluation for severe pain, new weakness, numbness or loss of coordination.' : 'Feedback added. Plan changes require a separate preview and your confirmation.');
       setTimeout(()=>{saveLock.current=false;},500);
     } catch(error) {setMessage(error instanceof Error ? error.message : 'Your feedback could not be added. Nothing changed.');}
@@ -6253,9 +6317,10 @@ function WorkoutFeedbackRecorder({data,setData}:{data:Saved;setData:(data:Saved)
       <label htmlFor="feedback-exercise">Whole workout or a recorded exercise</label><select id="feedback-exercise" value={exerciseId} onChange={event=>setExerciseId(event.target.value)}><option value="">Whole workout</option>{choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
       {!choices.length && <p>These legacy records have no stable exercise identities. Whole-workout feedback is available; individual exercise continuity is not guessed.</p>}
       <label htmlFor="feedback-rating">How did that feel?</label><select id="feedback-rating" required value={rating} onChange={event=>setRating(event.target.value)}><option value="" disabled>Choose a rating</option>{WORKOUT_RATINGS.map(option=><option key={option}>{option}</option>)}</select>
+      <label htmlFor="feedback-friction">What, if anything, made this workout harder to complete?</label><select id="feedback-friction" required value={friction} onChange={event=>setFriction(event.target.value)}><option value="" disabled>Choose one</option>{WORKOUT_FRICTION.map(option=><option key={option}>{option}</option>)}</select>
       <label htmlFor="feedback-notes">Notes · optional</label><textarea id="feedback-notes" maxLength={2000} value={notes} onChange={event=>setNotes(event.target.value)} />
       {!session?.workoutId && <p>This legacy record has no saved workout identity. It remains in history but cannot safely be rated or adapted.</p>}
-      <button className="primary" disabled={!session?.workoutId || !rating} type="submit">Add workout feedback</button>
+      <button className="primary" disabled={!session?.workoutId || !rating || !friction} type="submit">Add workout feedback</button>
     </form>}
     {message && <p role="status">{message}</p>}
     {feedback.valid.slice(-5).reverse().map(record=><p key={record.id}>{new Date(record.date).toLocaleString()} · {sessions.find(item=>item.id===record.sessionId)?.workoutTitle} · {record.rating}{record.exerciseId ? ' · individual exercise' : ' · whole workout'}</p>)}
@@ -6355,6 +6420,7 @@ function Progress({
       happiness: score,
       checkins: [...data.checkins, record],
     });
+    void trackProductEvent('checkin_completed',{screen:'progress'});
     setMessage("Check-in added. Account sync will confirm your save.");
     setTimeout(() => {checkinSaveLock.current=false;setSaving(false);}, 500);
   };
@@ -13899,6 +13965,8 @@ function Profile({
   const [resetOpen, setResetOpen] = useState(false);
   const [resetText, setResetText] = useState("");
   const [billingMessage, setBillingMessage] = useState("");
+  const [cancelOpen,setCancelOpen]=useState(false);
+  const [cancelReason,setCancelReason]=useState('');
   const portalMounted=useRef(true),portalPending=useRef(false);
   useEffect(()=>{portalMounted.current=true;return()=>{portalMounted.current=false;};},[]);
   const nameValid = name.trim().length >= 1 && name.trim().length <= 80;
@@ -14067,11 +14135,21 @@ function Profile({
           </span>
           {data.subscriptionStatus === "active" &&
             data.subscriptionAccess !== "qa" && (
-              <button className="secondary" onClick={openBilling}>
-                Manage billing, invoices &amp; cancellation
-              </button>
+              <div className="billing-actions">
+                <button className="secondary" onClick={openBilling}>Manage billing &amp; invoices</button>
+                <button className="danger-soft" onClick={()=>setCancelOpen(true)}>I’m considering canceling</button>
+              </div>
             )}
         </div>
+        {cancelOpen&&<form className="progress-record-form cancellation-reason" onSubmit={event=>{event.preventDefault();if(!cancelReason)return;void trackProductEvent('cancellation_started',{reason:cancelReason});setCancelOpen(false);void openBilling();}}>
+          <h4>Before secure cancellation</h4>
+          <p>Your answer helps improve FlowHF. It does not cancel your membership; cancellation is completed securely in Stripe.</p>
+          <label htmlFor="cancel-reason">What is the main reason you’re considering canceling?</label>
+          <select id="cancel-reason" required value={cancelReason} onChange={event=>setCancelReason(event.target.value)}>
+            <option value="">Choose a reason</option><option value="cost">Cost</option><option value="not_using">Not using it enough</option><option value="missing_feature">Missing something I need</option><option value="hard_to_use">Hard to use</option><option value="results">Not seeing the results I expected</option><option value="temporary">Taking a temporary break</option><option value="other">Another reason</option>
+          </select>
+          <div><button type="button" className="secondary" onClick={()=>setCancelOpen(false)}>Keep my membership</button><button type="submit" disabled={!cancelReason}>Continue to secure billing</button></div>
+        </form>}
         {billingMessage && (
           <p className="billing-message" role="status">
             {billingMessage}
