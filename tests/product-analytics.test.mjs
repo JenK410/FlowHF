@@ -69,5 +69,6 @@ test('analytics and owner report enforce verified identity and exclude owner/QA 
  assert.doesNotMatch(endpoint,/input\.(profileId|userId)|event\.(profileId|userId)/);
  assert.match(report,/isFlowHFOwner\(user\)/);
  assert.match(report,/identity_map/);
+ assert.match(report,/e\.campaign = \?/);
  assert.match(report,/billing_mode='live'/);
 });
