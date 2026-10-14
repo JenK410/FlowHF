@@ -1,0 +1,8 @@
+"use client";
+import {useState} from 'react';
+import {supabase} from '../../../lib/supabase';
+export default function TesterLinksPage(){
+ const [campaign,setCampaign]=useState('tester_android_01'),[link,setLink]=useState(''),[message,setMessage]=useState('');
+ const create=async()=>{try{setMessage('Creating secure link…');setLink('');const session=supabase?(await supabase.auth.getSession()).data.session:null;if(!session?.access_token)throw new Error('Sign in with the owner account first.');const response=await fetch('/api/admin/tester-invites',{method:'POST',headers:{authorization:`Bearer ${session.access_token}`,'content-type':'application/json'},body:JSON.stringify({campaign:campaign.trim()})}),body=await response.json() as {url?:string;error?:string};if(!response.ok||!body.url)throw new Error(body.error||'Unable to create tester link.');setLink(body.url);setMessage('Created. Single-use; redeem within seven days.');}catch(error){setMessage(error instanceof Error?error.message:'Unable to create tester link.');}};
+ return <main className="admin-funnel"><a href="/admin/funnel">← Owner report</a><span>OWNER TESTER PROGRAM</span><h1>Create tester link</h1><p>One payment-free week of full access, then automatic Free Flow. Create one link per tester.</p><section className="funnel-filter"><label htmlFor="tester-campaign">Anonymous campaign</label><input id="tester-campaign" value={campaign} maxLength={80} pattern="[A-Za-z0-9:_-]+" onChange={event=>setCampaign(event.target.value)}/><button type="button" onClick={()=>void create()}>Create tester link</button>{message&&<p role="status">{message}</p>}{link&&<p><a href={link}>{link}</a></p>}</section></main>;
+}
