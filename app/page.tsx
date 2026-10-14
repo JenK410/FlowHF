@@ -1094,6 +1094,9 @@ export default function FlowFitness() {
   const [data, setAccountData] = useState<Saved>(cleanInitial);
   const frameRef=useRef(createAccountFrameGuard());
   const testerRedeemRef=useRef(false);
+  const [testerInvitePending,setTesterInvitePending]=useState(() => typeof window!=="undefined" &&
+    (/^[A-Za-z0-9_-]{43}$/.test(new URLSearchParams(location.search).get('tester_invite') || '') ||
+      /^[A-Za-z0-9_-]{43}$/.test(sessionStorage.getItem('flowhf:tester-invite') || '')));
   const renderFrame=frameRef.current.snapshot();
   // Every child receives an owner/epoch-bound setter. Old async callbacks cannot
   // write snapshots OR functional updates into a newly signed-in account.
@@ -1280,10 +1283,10 @@ export default function FlowFitness() {
   }, []);
   useEffect(() => {
     const key='flowhf:tester-invite',params=new URLSearchParams(location.search),incoming=params.get('tester_invite');
-    if(incoming&&/^[A-Za-z0-9_-]{43}$/.test(incoming)){sessionStorage.setItem(key,incoming);params.delete('tester_invite');history.replaceState(history.state,'',`${location.pathname}${params.size?`?${params}`:''}${location.hash}`);}
+    if(incoming&&/^[A-Za-z0-9_-]{43}$/.test(incoming)){sessionStorage.setItem(key,incoming);setTesterInvitePending(true);params.delete('tester_invite');history.replaceState(history.state,'',`${location.pathname}${params.size?`?${params}`:''}${location.hash}`);}
     const token=sessionStorage.getItem(key);if(!authUser||!token||testerRedeemRef.current)return;
     testerRedeemRef.current=true;
-    void premiumFetch('/api/tester/redeem',{method:'POST',headers:{'content-type':'application/json','x-flowhf-expected-user':authUser.id},body:JSON.stringify({token})}).then(async response=>{const result=await response.json() as {ok?:boolean};if(response.ok&&result.ok){sessionStorage.removeItem(key);location.reload();return;}testerRedeemRef.current=false;}).catch(()=>{testerRedeemRef.current=false;});
+    void premiumFetch('/api/tester/redeem',{method:'POST',headers:{'content-type':'application/json','x-flowhf-expected-user':authUser.id},body:JSON.stringify({token})}).then(async response=>{const result=await response.json() as {ok?:boolean};if(response.ok&&result.ok){sessionStorage.removeItem(key);setTesterInvitePending(false);location.reload();return;}testerRedeemRef.current=false;}).catch(()=>{testerRedeemRef.current=false;});
   },[authUser]);
   useEffect(() => {
     if (!supabase) return;
@@ -1530,6 +1533,14 @@ export default function FlowFitness() {
     setEntitlementReady(false);
     setPersistenceError("");
     try {
+    const testerKey='flowhf:tester-invite',testerToken=sessionStorage.getItem(testerKey);
+    if(testerToken && !testerRedeemRef.current) {
+      testerRedeemRef.current=true;
+      const redeemResponse=await premiumFetch('/api/tester/redeem',{method:'POST',headers:{'content-type':'application/json','x-flowhf-expected-user':user.id},body:JSON.stringify({token:testerToken})});
+      const redeemResult=await redeemResponse.json() as {ok?:boolean;error?:string};
+      if(!redeemResponse.ok||!redeemResult.ok) {testerRedeemRef.current=false;throw new Error(redeemResult.error || 'Tester access could not be activated.');}
+      sessionStorage.removeItem(testerKey);setTesterInvitePending(false);
+    }
     let next: Saved | null = null;
     {
       const response = await premiumFetch("/api/account/state", {
@@ -1656,7 +1667,7 @@ export default function FlowFitness() {
     );
   if (started && authUser && (data.profileId!==authUser.id || !frameRef.current.owns(renderFrame,data)))
     return <main className="bootstrap-state" role="status">Loading your FlowHF account…</main>;
-  if (!started) return <Welcome onAuthenticated={authenticated} />;
+  if (!started) return <Welcome onAuthenticated={authenticated} testerMode={testerInvitePending} />;
   return (
     <div className="app-shell" key={`${renderFrame.owner}:${renderFrame.epoch}`}>
       {persistenceError && (
@@ -1960,13 +1971,15 @@ export default function FlowFitness() {
 
 function Welcome({
   onAuthenticated,
+  testerMode,
 }: {
   onAuthenticated: (user: User, isNew: boolean) => void | Promise<void>;
+  testerMode: boolean;
 }) {
   const directIntent =
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).has("intent");
-  const [showAccount, setShowAccount] = useState(directIntent);
+  const [showAccount, setShowAccount] = useState(directIntent || testerMode);
   const [authMode, setAuthMode] = useState<"signup" | "signin">(
     directIntent ? "signin" : "signup",
   );
@@ -1975,7 +1988,7 @@ function Welcome({
   const pricingRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     void trackProductEvent("landing_viewed", { screen: "welcome" });
-    const section=pricingRef.current;
+    const section=testerMode ? null : pricingRef.current;
     if(!section) return;
     let recorded=false;
     const observer=new IntersectionObserver(entries=>{
@@ -2052,12 +2065,12 @@ function Welcome({
           </div>
         </div>
         <div className="welcome-copy">
-          <span className="eyebrow">MOVE · NOURISH · GROW · FLOW</span>
-          <h1>Fitness that adapts when life doesn&apos;t follow the plan.</h1>
+          <span className="eyebrow">{testerMode ? 'INVITED TESTER ACCESS' : 'MOVE · NOURISH · GROW · FLOW'}</span>
+          <h1>{testerMode ? 'Your payment-free FlowHF test is ready.' : <>Fitness that adapts when life doesn&apos;t follow the plan.</>}</h1>
           <p>
-            Get personalized home or gym workouts, flexible weekly planning,
+            {testerMode ? 'Create a tester account to activate seven days of full access. No payment information is requested, and access automatically changes to Free Flow afterward.' : <>Get personalized home or gym workouts, flexible weekly planning,
             and judgment-free progress tracking—even when your schedule,
-            energy, or equipment changes.
+            energy, or equipment changes.</>}
           </p>
           <button
             className="primary"
@@ -2068,7 +2081,7 @@ function Welcome({
               void trackProductEvent("signup_started", { method: "hero" });
             }}
           >
-            Build my personalized Flow <span>→</span>
+            {testerMode ? 'Activate tester access' : 'Build my personalized Flow'} <span>→</span>
           </button>
           <div className="welcome-auth-actions">
             <button
@@ -2102,23 +2115,23 @@ function Welcome({
       </section>
       <section ref={pricingRef} className="welcome-membership" aria-labelledby="welcome-membership-title">
         <div>
-          <span className="eyebrow">FLOW+</span>
-          <h2 id="welcome-membership-title">Your personalized plan, meals, and progress in one place</h2>
-          <p>Complete onboarding first and preview your Flow before choosing to unlock the full experience.</p>
+          <span className="eyebrow">{testerMode ? 'OWNER TESTER PROGRAM' : 'FLOW+'}</span>
+          <h2 id="welcome-membership-title">{testerMode ? 'Seven days of the complete experience' : 'Your personalized plan, meals, and progress in one place'}</h2>
+          <p>{testerMode ? 'This invitation bypasses checkout. Sign up or sign in, and the full experience activates automatically.' : 'Complete onboarding first and preview your Flow before choosing to unlock the full experience.'}</p>
           <ul>
             <li>Personalized workouts with live guidance and substitutions</li>
             <li>Meal planning, complete recipes, pantry, and grocery tools</li>
             <li>Schedule-aware adaptations and progress check-ins</li>
-            <li>Secure account sync and Stripe billing management</li>
+            <li>{testerMode ? 'No card, checkout, or payment information' : 'Secure account sync and Stripe billing management'}</li>
           </ul>
         </div>
         <div className="welcome-price-card">
-          <span>FLOW+ MONTHLY</span>
-          <p><b>$11.11</b><small>/ month</small></p>
-          <strong>Start with a 7-day trial</strong>
-          <small>You review your generated preview first, then confirm the trial securely with Stripe. $11.11/month begins after 7 days unless you cancel before the trial ends.</small>
+          <span>{testerMode ? 'TESTER INVITATION' : 'FLOW+ MONTHLY'}</span>
+          <p><b>{testerMode ? '$0' : '$11.11'}</b><small>{testerMode ? ' / tester week' : '/ month'}</small></p>
+          <strong>{testerMode ? 'Full access for seven days' : 'Start with a 7-day trial'}</strong>
+          <small>{testerMode ? 'No payment method. After seven days, your account automatically continues in Free Flow.' : 'You review your generated preview first, then confirm the trial securely with Stripe. $11.11/month begins after 7 days unless you cancel before the trial ends.'}</small>
           <button className="primary" onClick={(event) => { accountOpenerRef.current = event.currentTarget; setAuthMode("signup"); setShowAccount(true); void trackProductEvent("signup_started", { method: "pricing" }); }}>
-            Create my account <span>→</span>
+            {testerMode ? 'Create tester account' : 'Create my account'} <span>→</span>
           </button>
         </div>
       </section>
