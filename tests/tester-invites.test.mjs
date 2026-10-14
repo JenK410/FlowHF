@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {newTesterToken,testerCampaign,testerInviteDates,testerTokenHash,testerTokenPattern} from '../lib/tester-invites.mjs';
+test('tester tokens are strong URL-safe values stored by hash',async()=>{const token=newTesterToken();assert.match(token,testerTokenPattern);assert.equal((await testerTokenHash(token)).length,64);assert.notEqual(await testerTokenHash(token),token);});
+test('tester access and redemption windows are exactly seven days',()=>{const now=Date.parse('2026-10-14T12:00:00.000Z'),dates=testerInviteDates(now);assert.equal(Date.parse(dates.redeemBy)-now,7*86400000);assert.equal(Date.parse(dates.accessExpiresAt)-now,7*86400000);});
+test('tester campaigns are anonymous safe labels',()=>{assert.equal(testerCampaign('android_01'),'android_01');assert.throws(()=>testerCampaign('person@example.com'));});

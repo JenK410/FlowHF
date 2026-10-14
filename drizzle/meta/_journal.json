@@ -50,6 +50,13 @@
       "when": 1790971200000,
       "tag": "0006_product_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1792022400000,
+      "tag": "0007_owner_tester_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -1093,6 +1093,7 @@ export default function FlowFitness() {
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [data, setAccountData] = useState<Saved>(cleanInitial);
   const frameRef=useRef(createAccountFrameGuard());
+  const testerRedeemRef=useRef(false);
   const renderFrame=frameRef.current.snapshot();
   // Every child receives an owner/epoch-bound setter. Old async callbacks cannot
   // write snapshots OR functional updates into a newly signed-in account.
@@ -1277,6 +1278,13 @@ export default function FlowFitness() {
       }
     })();
   }, []);
+  useEffect(() => {
+    const key='flowhf:tester-invite',params=new URLSearchParams(location.search),incoming=params.get('tester_invite');
+    if(incoming&&/^[A-Za-z0-9_-]{43}$/.test(incoming)){sessionStorage.setItem(key,incoming);params.delete('tester_invite');history.replaceState(history.state,'',`${location.pathname}${params.size?`?${params}`:''}${location.hash}`);}
+    const token=sessionStorage.getItem(key);if(!authUser||!token||testerRedeemRef.current)return;
+    testerRedeemRef.current=true;
+    void premiumFetch('/api/tester/redeem',{method:'POST',headers:{'content-type':'application/json','x-flowhf-expected-user':authUser.id},body:JSON.stringify({token})}).then(async response=>{const result=await response.json() as {ok?:boolean};if(response.ok&&result.ok){sessionStorage.removeItem(key);location.reload();return;}testerRedeemRef.current=false;}).catch(()=>{testerRedeemRef.current=false;});
+  },[authUser]);
   useEffect(() => {
     if (!supabase) return;
     const {

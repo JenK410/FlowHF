@@ -128,6 +128,22 @@ export const accessGrants = sqliteTable(
   ],
 );
 
+export const testerInvites = sqliteTable(
+  "tester_invites",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull(),
+    campaign: text("campaign").notNull(),
+    issuedBy: text("issued_by").notNull(),
+    redeemBy: text("redeem_by").notNull(),
+    redeemedAt: text("redeemed_at"),
+    redeemedProfileId: text("redeemed_profile_id").references(() => profiles.id, { onDelete: "set null" }),
+    accessExpiresAt: text("access_expires_at"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("tester_invites_token_hash_unique").on(t.tokenHash), index("tester_invites_campaign_idx").on(t.campaign)],
+);
+
 export const stripeWebhookEvents = sqliteTable("stripe_webhook_events", {
   id: text("id").primaryKey(),
   eventType: text("event_type").notNull(),
