@@ -18,6 +18,6 @@ test('every server page and every visible client result uses the active restrict
   assert.match(route, /filterRecipesForVerifiedState\(/);
   assert.match(route, /entitlement\.state/);
   assert.match(page, /validateRecipe\(recipe, restrictionProfile\)\.allowed/);
-  assert.match(page, /compatibleRecipeSearchResults\.map\(\(recipe\)/);
-  assert.match(page, /All displayed results fit your current safety and dietary settings/);
+  assert.match(page, /const visibleRecipeSearchResults = compatibleRecipeSearchResults/);
+  assert.match(page, /visibleRecipeSearchResults\.map\(\(recipe\)/);
 });

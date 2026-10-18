@@ -443,6 +443,7 @@ type MealPrefs = {
   groceryScope?: { kind: string; recipeId?: string };
   groceryChecked?: string[];
   favoriteStores?: string[];
+  favoriteRecipeIds?: string[];
 };
 type DayAdaptationEvent={id:string;ownerId:string;type:string;action:string;subsystem:string;timestamp:string;timeZone:string;from:string;through:string;mode:"temporary";originalRef:string|null;adaptedRef:string;resolved:boolean;resolvedAt?:string;note?:string;minutes?:number;mealSlot?:number;mealName?:string;environments?:string[];targetDay?:string;recipeId?:string};
 type Saved = {
@@ -7622,6 +7623,12 @@ function Meals({
   const [recipeSearchPending, setRecipeSearchPending] = useState(false);
   const [recipeSearchPage, setRecipeSearchPage] = useState(0);
   const [recipeSearchHasMore, setRecipeSearchHasMore] = useState(false);
+  const [recipeResultFilter, setRecipeResultFilter] = useState<
+    "all" | "best" | "quick" | "pantry" | "saved"
+  >("all");
+  const [recipeResultSort, setRecipeResultSort] = useState<
+    "relevance" | "fastest" | "protein"
+  >("relevance");
   const requestedPlanGeneration = useRef(data.mealPrefs?.mealSchedule === undefined);
   const [recipePeriodDrafts,setRecipePeriodDrafts] = useState<Record<string,string>>({});
   const recipeSearchRequest = useRef<AbortController | null>(null);
@@ -9969,6 +9976,80 @@ function Meals({
   const compatibleRecipeSearchResults = recipeSearchResults.filter(compatibleDiscoveredRecipe);
   const safeRecipeSearchResults = recipeSearchResults.filter(safeDiscoveredRecipe);
   const safeTrendingRecipes = trendingRecipes.filter(safeDiscoveredRecipe);
+  const favoriteRecipeIds = new Set(prefs.favoriteRecipeIds || []);
+  const pantryIngredientKeys = new Set(pantryItems.map(ingredientKey));
+  const recipePantryCoverage = (recipe: LiveVideoRecipe) => {
+    const keys = [...new Set(recipe.ingredientNames.map(ingredientKey).filter(Boolean))];
+    const owned = keys.filter((key) => pantryIngredientKeys.has(key)).length;
+    return { owned, total: keys.length, missing: Math.max(0, keys.length - owned) };
+  };
+  const recipeCardFacts = (recipe: LiveVideoRecipe) => {
+    const metadata = normalizeRecipeMetadata(recipe);
+    const pantry = recipePantryCoverage(recipe);
+    return {
+      metadata,
+      pantry,
+      totalMinutes: metadata.totalMinutes,
+      protein: metadata.perServing.protein,
+      calories: metadata.perServing.calories,
+    };
+  };
+  const toggleFavoriteRecipe = (recipe: LiveVideoRecipe) => {
+    const isSaved = favoriteRecipeIds.has(recipe.id);
+    const nextFavoriteRecipeIds = isSaved
+      ? (prefs.favoriteRecipeIds || []).filter((id) => id !== recipe.id)
+      : [...new Set([...(prefs.favoriteRecipeIds || []), recipe.id])];
+    const addedRecipes = isSaved
+      ? prefs.addedRecipes || []
+      : [...(prefs.addedRecipes || []).filter((item) => item.id !== recipe.id), recipe];
+    const next = { ...prefs, favoriteRecipeIds: nextFavoriteRecipeIds, addedRecipes };
+    setPrefs(next);
+    setData((current) => ({ ...current, mealPrefs: next }));
+    setRecipeSearchMessage(
+      isSaved
+        ? `${recipe.title} was removed from saved recipes. Your meal plan was not changed.`
+        : `${recipe.title} was saved to your recipe book. Your meal plan was not changed.`,
+    );
+  };
+  const showRecipeGroceries = (recipe: LiveVideoRecipe) => {
+    const completeness = recipeCompleteness(recipe);
+    if (!completeness.complete) {
+      setRecipeSearchMessage(`${completeness.reason} Flow will not create a grocery list from an incomplete recipe.`);
+      return;
+    }
+    const next = {
+      ...prefs,
+      addedRecipes: [...(prefs.addedRecipes || []).filter((item) => item.id !== recipe.id), recipe],
+      groceryScope: { kind: "recipe", recipeId: recipe.id },
+    };
+    setPrefs(next);
+    setData((current) => ({ ...current, mealPrefs: next }));
+    setShowGrocery(true);
+    setActiveRecipe(null);
+    setRecipeSearchMessage(`Showing only the missing groceries for ${recipe.title}. Pantry items remain excluded.`);
+  };
+  const visibleRecipeSearchResults = compatibleRecipeSearchResults
+    .filter((recipe) => {
+      const facts = recipeCardFacts(recipe);
+      if (recipeResultFilter === "best")
+        return recipe.matchType !== "broad" && recipeCompleteness(recipe).complete;
+      if (recipeResultFilter === "quick")
+        return facts.totalMinutes !== null && facts.totalMinutes <= 30;
+      if (recipeResultFilter === "pantry") return facts.pantry.owned > 0;
+      if (recipeResultFilter === "saved") return favoriteRecipeIds.has(recipe.id);
+      return true;
+    })
+    .sort((a, b) => {
+      const aFacts = recipeCardFacts(a), bFacts = recipeCardFacts(b);
+      if (recipeResultSort === "fastest")
+        return (aFacts.totalMinutes ?? Infinity) - (bFacts.totalMinutes ?? Infinity);
+      if (recipeResultSort === "protein")
+        return (bFacts.protein ?? -1) - (aFacts.protein ?? -1);
+      const rank = { exact: 0, close: 1, broad: 2 };
+      return (rank[a.matchType || "broad"] - rank[b.matchType || "broad"]) ||
+        Number(recipeCompleteness(b).complete) - Number(recipeCompleteness(a).complete) ||
+        bFacts.pantry.owned - aFacts.pantry.owned;
+    });
   const personalizedTrend = (recipe: LiveVideoRecipe) => {
     const metadata = normalizeRecipeMetadata(recipe);
     const ingredientText = recipe.ingredientNames.join(" ").toLowerCase();
@@ -10304,6 +10385,13 @@ function Meals({
   const activeRecipeDetails = activeRecipe && activeRecipeIdentity && activeRecipeSafety?.allowed
     ? recipeFor(activeRecipe.meal, activeRecipe.recipeId)
     : null;
+  const activeRecipeRecord = activeRecipe
+    ? availableRemoteRecipes.find((recipe) =>
+        activeRecipe.recipeId
+          ? recipe.id === activeRecipe.recipeId
+          : recipe.title.toLowerCase() === activeRecipe.meal.toLowerCase(),
+      )
+    : undefined;
   const mealSlotName = (slot: number) =>
     prefs.sweetTreat && slot === mealSlots
       ? "SWEET TREAT"
@@ -10457,6 +10545,25 @@ function Meals({
               {selectedServings} · Scaling multiplier:{" "}
               {servingMultiplier ? `${servingMultiplier.toFixed(2)}×` : "Not available — confirm source yield before scaling"}
             </small>
+            <div className="recipe-detail-context" aria-label="Recipe compatibility">
+              <span>{prefs.dietPattern || "Your eating style"}</span>
+              <span>{activeRecipeRecord?.allergens?.length ? `Allergens: ${activeRecipeRecord.allergens.join(", ")}` : "No declared allergens in source"}</span>
+              <span>{activeRecipeRecord ? `${recipePantryCoverage(activeRecipeRecord).owned} pantry matches` : "Pantry match unavailable"}</span>
+            </div>
+            {activeRecipeRecord && (
+              <div className="recipe-detail-actions">
+                <button
+                  type="button"
+                  aria-pressed={favoriteRecipeIds.has(activeRecipeRecord.id)}
+                  onClick={() => toggleFavoriteRecipe(activeRecipeRecord)}
+                >
+                  {favoriteRecipeIds.has(activeRecipeRecord.id) ? "♥ Saved recipe" : "♡ Save recipe"}
+                </button>
+                <button type="button" onClick={() => showRecipeGroceries(activeRecipeRecord)}>
+                  View missing groceries
+                </button>
+              </div>
+            )}
           </div>
           <div className="recipe-hero-stats">
             <span>
@@ -10617,7 +10724,14 @@ function Meals({
             <h2>What you’ll need</h2>
             <ul>
               {scaledIngredients.map((item, index) => (
-                <li key={`${item}-${index}`}>{item}</li>
+                <li className="recipe-ingredient-row" key={`${item}-${index}`}>
+                  <span>{item}</span>
+                  <small>
+                    {pantryIngredientKeys.has(ingredientKey(activeRecipeDetails.ingredients[index]))
+                      ? "In your pantry"
+                      : "Needed"}
+                  </small>
+                </li>
               ))}
             </ul>
           </section>
@@ -12337,7 +12451,11 @@ function Meals({
               </div>
             )}
           </section>
-          <section className="live-recipe-library">
+          <section
+            className="live-recipe-library"
+            aria-busy={liveRecipesLoading || recipeSearchPending}
+            aria-describedby="recipe-library-help"
+          >
             <div>
               <span>SEARCH DISHES, INGREDIENTS, CUISINES &amp; APPLIANCES</span>
               <h3>
@@ -12347,7 +12465,7 @@ function Meals({
                     ? `${recipeSearchResults.length} ranked results`
                     : `${liveRecipes.length} source recipes loaded; review missing information`}
               </h3>
-              <p>
+              <p id="recipe-library-help">
                 Search naturally—“bourbon chicken,” “dinner with chicken and
                 rice,” “Southern high-protein breakfast,” or “rice Instant Pot.”
               </p>
@@ -12424,31 +12542,95 @@ function Meals({
                 <p>
                   {recipeSearchPending
                     ? "Checking titles, ingredients, diet, and safety rules…"
-                    : `${safeRecipeSearchResults.length} of ${compatibleRecipeSearchResults.length} compatible results are complete enough to add to a plan. All displayed results fit your current safety and dietary settings.`}
+                    : `${visibleRecipeSearchResults.length} shown · ${safeRecipeSearchResults.length} of ${compatibleRecipeSearchResults.length} compatible results are complete enough to add to a plan.`}
                 </p>
               </div>
+              {!recipeSearchPending && compatibleRecipeSearchResults.length > 0 && (
+                <div className="recipe-result-tools" aria-label="Filter and sort recipe results">
+                  <div className="recipe-filter-chips" role="group" aria-label="Recipe result filters">
+                    {([
+                      ["all", "All matches"],
+                      ["best", "Best matches"],
+                      ["quick", "30 minutes or less"],
+                      ["pantry", "Uses my pantry"],
+                      ["saved", "Saved"],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={recipeResultFilter === value}
+                        onClick={() => setRecipeResultFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Sort by
+                    <select
+                      value={recipeResultSort}
+                      onChange={(event) => setRecipeResultSort(event.target.value as typeof recipeResultSort)}
+                    >
+                      <option value="relevance">Best fit</option>
+                      <option value="fastest">Fastest first</option>
+                      <option value="protein">Highest known protein</option>
+                    </select>
+                  </label>
+                </div>
+              )}
               {!recipeSearchPending && (
-                <div className="recipe-result-grid">
-                  {compatibleRecipeSearchResults.map((recipe) => {
+                <div className="recipe-result-grid" aria-live="polite">
+                  {visibleRecipeSearchResults.map((recipe) => {
                     const completeness=recipeCompleteness(recipe);
+                    const facts=recipeCardFacts(recipe);
+                    const saved=favoriteRecipeIds.has(recipe.id);
                     return (
                     <article key={recipe.id}>
-                      <img
-                        src={recipe.image}
-                        alt={`Finished ${recipe.title}`}
-                        loading="lazy"
-                      />
-                      <div>
-                        <small>
-                          {(recipe.matchType || "broad").toUpperCase()} MATCH ·{" "}
-                          {recipe.creator || recipe.cuisine}
-                        </small>
-                        <b>{recipe.title}</b>
-                        <span>
-                          {measuredIngredientCount(recipe)} measured ingredients ·{" "}
-                          {recipe.videoId ? "video included" : "written recipe"}
+                      <div className="recipe-result-image">
+                        <img
+                          src={recipe.image}
+                          alt={`Finished ${recipe.title}`}
+                          loading="lazy"
+                        />
+                        <span className={`match-badge ${recipe.matchType || "broad"}`}>
+                          {(recipe.matchType || "broad").toUpperCase()}
                         </span>
-                        <button
+                      </div>
+                      <div>
+                        <div className="recipe-card-heading">
+                          <small>{recipe.creator || recipe.cuisine}</small>
+                          <button
+                            type="button"
+                            className="recipe-save-button"
+                            aria-pressed={saved}
+                            aria-label={`${saved ? "Remove" : "Save"} ${recipe.title}`}
+                            onClick={() => toggleFavoriteRecipe(recipe)}
+                          >
+                            {saved ? "♥ Saved" : "♡ Save"}
+                          </button>
+                        </div>
+                        <h4>{recipe.title}</h4>
+                        <div className="recipe-card-facts" aria-label={`Recipe facts for ${recipe.title}`}>
+                          <span>{facts.totalMinutes !== null ? `${facts.totalMinutes} min` : "Time unavailable"}</span>
+                          <span>{recipe.servings ? `${recipe.servings} servings` : "Yield unavailable"}</span>
+                          <span>{facts.protein !== null ? `${facts.protein}g protein` : "Protein unavailable"}</span>
+                          <span>{facts.calories !== null ? `${facts.calories} kcal` : "Calories unavailable"}</span>
+                        </div>
+                        <p className="recipe-pantry-status">
+                          {facts.pantry.total
+                            ? facts.pantry.missing === 0
+                              ? "✓ You listed every main ingredient"
+                              : `${facts.pantry.owned} of ${facts.pantry.total} listed ingredients in your pantry`
+                            : "Pantry comparison unavailable"}
+                        </p>
+                        <div className="recipe-context-badges">
+                          <span>{prefs.dietPattern || "Your eating style"}</span>
+                          <span>{recipe.videoId ? "Video" : "Written recipe"}</span>
+                          {recipe.allergens?.slice(0, 2).map((allergen) => (
+                            <span className="allergen" key={allergen}>Contains {allergen}</span>
+                          ))}
+                        </div>
+                        <button className="recipe-review-button"
                           onClick={() =>
                             setActiveRecipe({
                               meal: recipe.title,
@@ -12459,10 +12641,10 @@ function Meals({
                             })
                           }
                         >
-                          Review recipe details
+                          View full recipe
                         </button>
                         {recipePeriodControl(recipe)}
-                        <button
+                        <button className="recipe-add-button"
                           onClick={() => addSearchedRecipe(recipe)}
                           disabled={!completeness.complete}
                           title={completeness.complete ? undefined : completeness.reason}
@@ -12489,6 +12671,13 @@ function Meals({
                     </article>
                     );
                   })}
+                  {visibleRecipeSearchResults.length === 0 && (
+                    <div className="recipe-filter-empty" role="status">
+                      <b>No recipes match this view yet.</b>
+                      <p>Try another filter, broaden your search, or review your saved dietary and appliance settings.</p>
+                      <button type="button" onClick={() => setRecipeResultFilter("all")}>Show all compatible matches</button>
+                    </div>
+                  )}
                 </div>
               )}
               {!liveRecipesLoading &&
@@ -12573,6 +12762,13 @@ function Meals({
                     </p>
                     <div className="trend-actions">
                       <button
+                        type="button"
+                        aria-pressed={favoriteRecipeIds.has(recipe.id)}
+                        onClick={() => toggleFavoriteRecipe(recipe)}
+                      >
+                        {favoriteRecipeIds.has(recipe.id) ? "♥ Saved" : "♡ Save recipe"}
+                      </button>
+                      <button
                         onClick={() =>
                           setActiveRecipe({
                             meal: recipe.title,
@@ -12597,6 +12793,9 @@ function Meals({
                         {requestedRecipeTitle === recipe.title
                           ? "✓ Added"
                           : "Add to week + groceries"}
+                      </button>
+                      <button type="button" onClick={() => showRecipeGroceries(recipe)}>
+                        Missing groceries
                       </button>
                       <a
                         href={recipe.sourceUrl}

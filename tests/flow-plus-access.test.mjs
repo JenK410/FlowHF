@@ -19,7 +19,7 @@ test("public sales path uses the approved adaptive positioning, unchanged price,
   assert.match(page, /Fitness that adapts when life doesn/);
   assert.match(page, /flexible weekly planning/);
   assert.match(page, /Adjust My Day helps reshape the session/);
-  assert.match(page, /<b>\$11\.11<\/b>/);
+  assert.match(page, /testerMode \? '\$0' : '\$11\.11'/);
   assert.match(page, /7-day trial/);
   assert.doesNotMatch(page, /\$12\.99|\$79\.99|founding annual/i);
 });
