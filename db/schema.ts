@@ -139,6 +139,7 @@ export const testerInvites = sqliteTable(
     redeemedAt: text("redeemed_at"),
     redeemedProfileId: text("redeemed_profile_id").references(() => profiles.id, { onDelete: "set null" }),
     accessExpiresAt: text("access_expires_at"),
+    permanentAccess: integer("permanent_access", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [uniqueIndex("tester_invites_token_hash_unique").on(t.tokenHash), index("tester_invites_campaign_idx").on(t.campaign)],

@@ -57,6 +57,13 @@
       "when": 1792022400000,
       "tag": "0007_owner_tester_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1792718804843,
+      "tag": "0008_white_true_believers",
+      "breakpoints": true
     }
   ]
 }
