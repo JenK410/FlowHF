@@ -362,6 +362,7 @@ type MealPrefs = {
     | "Omnivore"
     | "Flexitarian"
     | "Carnivore"
+    | "Carnivore + fruit"
     | "Vegetarian"
     | "Lacto-vegetarian"
     | "Ovo-vegetarian"
@@ -7036,6 +7037,12 @@ const dietPatterns: { name: DietPattern; icon: string; description: string }[] =
         "Animal foods lead the parade. Vegetables may wave from afar.",
     },
     {
+      name: "Carnivore + fruit",
+      icon: "◉",
+      description:
+        "Animal foods take center stage, with fruit invited to the cookout.",
+    },
+    {
       name: "Vegetarian",
       icon: "♧",
       description: "Plants, eggs, and dairy—no meat invited to dinner.",
@@ -7326,7 +7333,8 @@ const foodAllowed = (
   )
     return true;
   if (["Cuisines", "Textures"].includes(group)) return true;
-  if (pattern === "Carnivore")
+  if (["Carnivore", "Carnivore + fruit"].includes(pattern)) {
+    if (pattern === "Carnivore + fruit" && group === "Fruit") return true;
     return group === "Flavors & sauces"
       ? [
           "Plain & simple",
@@ -7341,6 +7349,7 @@ const foodAllowed = (
           eggsDairy.has(food) ||
           meatSnacks.has(food) ||
           seafoodSnacks.has(food);
+  }
   if (["Vegan", "Whole-food plant-based"].includes(pattern))
     return (
       !animalMeats.has(food) &&

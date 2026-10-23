@@ -22,7 +22,7 @@ test('every safety-bearing component survives the shared adapter, including nest
   assert.ok(recipeSafetyInput({ substitutions: [{ replacement: 'casein' }] }).ingredients.includes('casein'));
 });
 test('all supported eating-style labels are recognized and restrictive styles exclude actual animal subtypes', () => {
-  const styles = ['Omnivore', 'Flexitarian', 'Carnivore', 'Vegetarian', 'Lacto-vegetarian', 'Ovo-vegetarian', 'Lacto-ovo vegetarian', 'Vegan', 'Whole-food plant-based', 'Pescatarian', 'Mediterranean', 'Paleo', 'Keto', 'Low-carbohydrate', 'High-protein', 'Balanced', 'Custom'];
+  const styles = ['Omnivore', 'Flexitarian', 'Carnivore', 'Carnivore + fruit', 'Vegetarian', 'Lacto-vegetarian', 'Ovo-vegetarian', 'Lacto-ovo vegetarian', 'Vegan', 'Whole-food plant-based', 'Pescatarian', 'Mediterranean', 'Paleo', 'Keto', 'Low-carbohydrate', 'High-protein', 'Balanced', 'Custom'];
   for (const eatingStyle of styles) assert.equal(validateRecipe(recipe(['salt']), { eatingStyle }).requiresReview, false, eatingStyle);
   for (const eatingStyle of ['Vegan', 'Whole-food plant-based', 'Vegetarian', 'Lacto-vegetarian', 'Ovo-vegetarian', 'Lacto-ovo vegetarian'])
     for (const food of ['lamb', 'prawns', 'anchovies', 'tuna', 'gelatin', 'chorizo', 'duck'])
@@ -31,6 +31,10 @@ test('all supported eating-style labels are recognized and restrictive styles ex
   assert.equal(validateRecipe(recipe(['cheddar']), { eatingStyle: 'Ovo-vegetarian' }).allowed, false);
   assert.equal(validateRecipe(recipe(['egg', 'milk']), { eatingStyle: 'Lacto-ovo vegetarian' }).allowed, true);
   assert.equal(validateRecipe(recipe(['rice', 'beans']), { eatingStyle: 'Carnivore' }).allowed, false);
+  assert.equal(validateRecipe(recipe(['steak', 'apple']), { eatingStyle: 'Carnivore + fruit' }).allowed, true);
+  assert.equal(validateRecipe(recipe(['chicken', 'mango']), { eatingStyle: 'Carnivore + fruit' }).allowed, true);
+  assert.equal(validateRecipe(recipe(['steak', 'rice']), { eatingStyle: 'Carnivore + fruit' }).allowed, false);
+  assert.equal(validateRecipe(recipe(['salmon', 'broccoli']), { eatingStyle: 'Carnivore + fruit' }).allowed, false);
   assert.equal(validateRecipe(recipe(['chicken', 'rice']), { eatingStyle: 'Paleo' }).allowed, false);
   assert.equal(validateRecipe(recipe(['trout']), { eatingStyle: 'Pescatarian' }).allowed, true);
 });
