@@ -1843,6 +1843,7 @@ export default function FlowFitness() {
             saveRun={(run) => setData((current) => ({...current,runs:upsertOutdoorRecord(current.runs || [],run)}))}
             finishRun={(run) => {setData((current) => ({...current,runs:upsertOutdoorRecord(current.runs || [],run)}));go("home");}}
             close={() => go("home")}
+            resumeRun={[...(data.runs || [])].reverse().find((run)=>run.status==="unfinished")}
           />
         )}{" "}
         {screen === "progress" && <Progress data={data} setData={setData} />}{" "}
@@ -5324,10 +5325,12 @@ function RunTracker({
   saveRun,
   finishRun,
   close,
+  resumeRun,
 }: {
   saveRun: (run: RunRecord) => void;
   finishRun: (run: RunRecord) => void;
   close: () => void;
+  resumeRun?: RunRecord;
 }) {
   const [active, setActive] = useState(false),
     [paused, setPaused] = useState(false),
@@ -5338,7 +5341,9 @@ function RunTracker({
     [accuracy, setAccuracy] = useState<number | null>(null),
     [message, setMessage] = useState("GPS begins only when you tap Start."),
     [unit, setUnit] = useState<"mi" | "km">("mi"),
-    [activity, setActivity] = useState<OutdoorActivity>("Run"),
+    [activity, setActivity] = useState<OutdoorActivity>(resumeRun?.activity || "Run"),
+    [keepAwake, setKeepAwake] = useState(true),
+    [wakeStatus, setWakeStatus] = useState<"idle" | "active" | "unsupported" | "blocked">("idle"),
     [route, setRoute] = useState<RoutePoint[]>([]);
   const watchRef = useRef<number | null>(null),
     lastRef = useRef<RoutePoint | null>(null),
@@ -5348,7 +5353,8 @@ function RunTracker({
     startedAtRef=useRef(new Date().toISOString()),
     routeRef=useRef<RoutePoint[]>([]),
     distanceRef=useRef(0),
-    lastAcceptedPerfRef=useRef<number|null>(null);
+    lastAcceptedPerfRef=useRef<number|null>(null),
+    wakeLockRef=useRef<{release:()=>Promise<void>;addEventListener:(type:string,listener:()=>void)=>void}|null>(null);
   const snapshot=(status:"completed"|"unfinished"="unfinished")=>{
     const durationSeconds=Math.max(elapsedActiveSeconds(accumulatedMsRef.current,activeStartedAtRef.current,performance.now(),activeStartedAtRef.current!==null),verifiedRouteSeconds(routeRef.current));
     if(routeRef.current.length<2||distanceRef.current<=0||durationSeconds<=0)return null;
@@ -5360,6 +5366,20 @@ function RunTracker({
       navigator.geolocation.clearWatch(watchRef.current);
       watchRef.current = null;
     }
+  };
+  const releaseWakeLock=async()=>{
+    const lock=wakeLockRef.current;wakeLockRef.current=null;
+    if(lock)try{await lock.release();}catch{/* The browser may already have released it. */}
+    setWakeStatus("idle");
+  };
+  const requestWakeLock=async()=>{
+    if(!keepAwake||!active||paused||document.visibilityState!=="visible")return;
+    if(!("wakeLock" in navigator)){setWakeStatus("unsupported");return;}
+    try{
+      const lock=await (navigator as Navigator & {wakeLock:{request:(type:"screen")=>Promise<{release:()=>Promise<void>;addEventListener:(type:string,listener:()=>void)=>void}>}}).wakeLock.request("screen");
+      wakeLockRef.current=lock;setWakeStatus("active");
+      lock.addEventListener("release",()=>{if(wakeLockRef.current===lock){wakeLockRef.current=null;setWakeStatus("idle");}});
+    }catch{setWakeStatus("blocked");}
   };
   const beginWatch = () => {
     if (!("geolocation" in navigator)) {
@@ -5431,11 +5451,40 @@ function RunTracker({
     return () => clearInterval(timer);
   }, [active, paused]);
   useEffect(()=>{
+    if(active&&!paused&&keepAwake)void requestWakeLock();else void releaseWakeLock();
+    return()=>{void releaseWakeLock();};
+  },[active,paused,keepAwake]);
+  useEffect(()=>{
     if(!active&&!paused)return;
     const persist=()=>{const record=snapshot();if(record)saveRun(record);};
     persist();const timer=setInterval(persist,2000);return()=>{clearInterval(timer);persist();};
   },[active,paused,activity]);
-  useEffect(() => () => stopWatch(), []);
+  useEffect(()=>{
+    const preserve=()=>{const record=snapshot();if(record)saveRun(record);};
+    const visibility=()=>{
+      preserve();
+      if(document.visibilityState==="visible"&&active&&!paused){
+        lastRef.current=null;
+        if(watchRef.current===null)beginWatch();
+        void requestWakeLock();
+      }
+    };
+    window.addEventListener("pagehide",preserve);
+    document.addEventListener("visibilitychange",visibility);
+    return()=>{window.removeEventListener("pagehide",preserve);document.removeEventListener("visibilitychange",visibility);};
+  },[active,paused,activity,keepAwake]);
+  useEffect(()=>()=>{stopWatch();void releaseWakeLock();},[]);
+  useEffect(()=>{
+    if(!resumeRun||resumeRun.status!=="unfinished"||!resumeRun.route?.length)return;
+    const restoredRoute=resumeRun.route;
+    routeRef.current=restoredRoute;setRoute(restoredRoute);
+    distanceRef.current=resumeRun.distanceMeters;setDistance(resumeRun.distanceMeters);
+    accumulatedMsRef.current=resumeRun.durationSeconds*1000;setSeconds(resumeRun.durationSeconds);
+    recordIdRef.current=resumeRun.id;startedAtRef.current=resumeRun.date;
+    lastRef.current=null;activeStartedAtRef.current=null;lastAcceptedPerfRef.current=null;
+    setActivity(resumeRun.activity||"Run");setActive(true);setPaused(true);
+    setMessage("Your unfinished activity was restored. Tap Resume when you are ready to reconnect GPS.");
+  },[]);
   const start = () => {
     lastRef.current = null;
     setRoute([]);
@@ -5465,6 +5514,7 @@ function RunTracker({
     const exactSeconds=Math.max(elapsedActiveSeconds(accumulatedMsRef.current,activeStartedAtRef.current,performance.now(),activeStartedAtRef.current!==null),verifiedRouteSeconds(routeRef.current));
     if (route.length < 2 || distance <= 0 || exactSeconds <= 0) return;
     stopWatch();
+    void releaseWakeLock();
     const run: RunRecord = {id:recordIdRef.current,date:startedAtRef.current,durationSeconds:exactSeconds,distanceMeters:distanceRef.current,averageSpeedMps:distanceRef.current/exactSeconds,activity,route:routeRef.current,status:"completed"};
     finishRun(run);
   };
@@ -5481,6 +5531,7 @@ function RunTracker({
       if(activeStartedAtRef.current!==null){accumulatedMsRef.current+=Math.max(0,performance.now()-activeStartedAtRef.current);activeStartedAtRef.current=null;}
       const record=snapshot();if(record)saveRun(record);
       stopWatch();
+      void releaseWakeLock();
       close();
     }
   };
@@ -5584,6 +5635,13 @@ function RunTracker({
           )}
         </p>
       </div>
+      <label className="tracker-awake-control">
+        <input type="checkbox" checked={keepAwake} onChange={(event)=>setKeepAwake(event.target.checked)} />
+        <span>
+          <b>Keep screen awake while tracking</b>
+          <small>{wakeStatus==="active"?"Screen wake lock is active.":wakeStatus==="unsupported"?"This browser cannot prevent screen lock. Your activity will be saved and can be resumed.":wakeStatus==="blocked"?"Your browser blocked screen wake. Keep FlowHF visible for the most reliable GPS.":"Turns on after GPS tracking starts."}</small>
+        </span>
+      </label>
       <section className="run-controls">
         {!active ? (
           <button className="primary" disabled={locating} onClick={start}>
@@ -5612,7 +5670,8 @@ function RunTracker({
         <p>
           Tracking starts only after a valid GPS sample. Enable precise location
           in browser and device settings; denied or low-accuracy access never
-          starts the timer.
+          starts the timer. If your phone suspends browser GPS, FlowHF preserves
+          the activity and reconnects without drawing false distance across the gap.
         </p>
       </section>
       {(active || seconds > 0) && (
