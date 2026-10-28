@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type CSSProperties,
   type FormEvent,
   type SetStateAction,
 } from "react";
@@ -35,6 +36,7 @@ import { preserveWorkoutHistory, preserveCheckinHistory, preserveWorkoutFeedback
 import { exerciseIdentity, substitutionChoices, substituteExercise } from "../lib/workout-substitutions.mjs";
 import { MEASUREMENT_KINDS, normalizedMetric, appendMetricRecord, projectMetricHistory, weeklyFlowReview } from "../lib/progress-records.mjs";
 import {projectOutdoorProgress,upsertOutdoorRecord,verifiedRouteSeconds} from "../lib/outdoor-progress.mjs";
+import {calculateHydrationTarget,hydrationDisplay,millilitersFrom,projectHydrationDay,validateHydrationEntry} from "../lib/hydration-tracker.mjs";
 import {WORKOUT_RATINGS,WORKOUT_FRICTION,validateWorkoutFeedback,projectWorkoutFeedback} from "../lib/workout-feedback.mjs";
 import {performanceExerciseId,adaptationProfile,adaptationLocks} from "../lib/workout-adaptation.mjs";
 import {normalizeAccountFrame,createAccountFrameGuard,ownedAccountWrite,requestIdentityMatches,createMediaURLPool} from "../lib/account-frame.mjs";
@@ -339,6 +341,8 @@ type RunRecord = {
   route?: RoutePoint[];
   status?: "completed" | "unfinished";
 };
+type HydrationTarget = {milliliters:number;source:"flow-estimate"|"clinician";exerciseMinutes:number;climate:"typical"|"hot";updatedAt:string};
+type HydrationEntry = {id:string;date:string;localDay:string;timeZone:string;milliliters:number};
 type WearableConnection = {
   id: string;
   name: string;
@@ -487,6 +491,8 @@ type Saved = {
   offPlanMeals?: OffPlanMeal[];
   userRecipes?: UserRecipe[];
   runs?: RunRecord[];
+  hydrationTarget?: HydrationTarget;
+  hydrationEntries?: HydrationEntry[];
   wearables?: WearableConnection[];
   lastReceipt?: BillingReceipt;
   goalStyle?: "happiness" | "date";
@@ -6449,6 +6455,40 @@ function BodyMetricRecorder({data,setData}:{data:Saved;setData:(data:Saved)=>voi
     </div>)}
   </section>;
 }
+function HydrationTracker({data,setData}:{data:Saved;setData:(data:Saved)=>void}) {
+  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const localDay=localDayForTimestamp(new Date().toISOString(),timeZone);
+  const [unit,setUnit]=useState<"oz"|"ml">("oz"),[amount,setAmount]=useState("8"),[exerciseMinutes,setExerciseMinutes]=useState(String(data.hydrationTarget?.exerciseMinutes ?? 0)),[climate,setClimate]=useState<"typical"|"hot">(data.hydrationTarget?.climate ?? "typical"),[manualTarget,setManualTarget]=useState(data.hydrationTarget?.source==="clinician"?String(Math.round(hydrationDisplay(data.hydrationTarget.milliliters,unit))):""),[message,setMessage]=useState("");
+  const saveLock=useRef(false),entries=data.hydrationEntries || [],medicalNotes=[data.mealPrefs?.health,data.mealPrefs?.clinicianNutritionGuidance,(data.mealPrefs?.medicalRestrictions||[]).join(" ")].filter(Boolean).join(" ");
+  let estimate:{milliliters:number|null;source:string;needsClinicianTarget:boolean;exerciseMinutes:number;climate:string};
+  try{estimate=calculateHydrationTarget({sex:data.sex,exerciseMinutes:Number(exerciseMinutes||0),climate,clinicianTarget:manualTarget||undefined,clinicianUnit:unit,medicalNotes});}
+  catch{estimate={milliliters:null,source:"invalid",needsClinicianTarget:false,exerciseMinutes:0,climate};}
+  const target=data.hydrationTarget?.milliliters ?? null,day=projectHydrationDay(entries,target,localDay),displayConsumed=hydrationDisplay(day.consumed,unit),displayTarget=target?hydrationDisplay(target,unit):null;
+  const saveTarget=()=>{
+    if(!estimate.milliliters){setMessage(estimate.needsClinicianTarget?"Your saved health information may require an individualized fluid target. Enter the daily amount your clinician provided.":"Review the calculator values before saving.");return;}
+    const source=estimate.source==="clinician"?"clinician":"flow-estimate";
+    setData({...data,hydrationTarget:{milliliters:estimate.milliliters,source,exerciseMinutes:Number(exerciseMinutes||0),climate,updatedAt:new Date().toISOString()}});
+    setMessage(source==="clinician"?"Your clinician-provided daily target is saved.":"Your Flow starting estimate is saved. Adjust it anytime.");
+  };
+  const logWater=(milliliters?:number)=>{
+    if(saveLock.current)return;
+    try{
+      const value=milliliters??millilitersFrom(Number(amount),unit),date=new Date().toISOString();
+      const entry=validateHydrationEntry({id:newPrivateId("water"),date,localDay,timeZone,milliliters:value});
+      saveLock.current=true;setData({...data,hydrationEntries:[...entries,entry]});setMessage(`${hydrationDisplay(entry.milliliters,unit).toFixed(unit==="oz"?1:0)} ${unit} added.`);setTimeout(()=>{saveLock.current=false;},400);
+    }catch(error){setMessage(error instanceof Error?error.message:"Review the amount before adding water.");}
+  };
+  return <section className="panel hydration-tracker" aria-labelledby="hydration-title">
+    <div className="hydration-heading"><div><span>HYDRATION</span><h2 id="hydration-title">Water calculator & tracker</h2><p>Build a steady habit without forcing a one-size-fits-all number.</p></div><div className="unit-toggle" role="group" aria-label="Hydration unit"><button aria-pressed={unit==="oz"} className={unit==="oz"?"selected":""} onClick={()=>{if(unit!=="oz"&&manualTarget)setManualTarget(String(Math.round(hydrationDisplay(millilitersFrom(Number(manualTarget),unit),"oz"))));setUnit("oz");}}>OZ</button><button aria-pressed={unit==="ml"} className={unit==="ml"?"selected":""} onClick={()=>{if(unit!=="ml"&&manualTarget)setManualTarget(String(Math.round(millilitersFrom(Number(manualTarget),unit))));setUnit("ml");}}>ML</button></div></div>
+    <div className="hydration-summary" aria-live="polite"><div className="hydration-ring" style={{"--hydration":`${day.percent||0}%`} as CSSProperties}><b>{Math.round(displayConsumed)}</b><small>{unit} TODAY</small></div><div><strong>{displayTarget?`${Math.round(displayConsumed)} of ${Math.round(displayTarget)} ${unit}`:`${Math.round(displayConsumed)} ${unit} logged`}</strong><p>{day.remaining!==null&&day.remaining>0?`${Math.round(hydrationDisplay(day.remaining,unit))} ${unit} remaining in your saved target.`:displayTarget&&day.remaining===0?"Saved target reached. More is not automatically better.":"Set a starting target or enter guidance from your clinician."}</p><div className="hydration-bar"><i style={{width:`${day.percent||0}%`}} /></div></div></div>
+    <div className="hydration-actions"><div><h3>Add water</h3><div className="quick-water">{[8,12,16,24].map(ounces=><button key={ounces} onClick={()=>logWater(millilitersFrom(ounces,"oz"))}>+ {unit==="oz"?`${ounces} oz`:`${Math.round(millilitersFrom(ounces,"oz"))} mL`}</button>)}</div><label htmlFor="water-amount">Custom amount ({unit})</label><div className="hydration-custom"><input id="water-amount" inputMode="decimal" type="number" min="1" max={unit==="oz"?67:2000} value={amount} onChange={event=>setAmount(event.target.value)} /><button className="primary" onClick={()=>logWater()}>Add water</button></div></div>
+      <details><summary>Calculate or change my target</summary><p>Flow starts with adult beverage-intake reference values, then applies only the activity and heat choices you enter. Food also supplies water, so this is not your total-water requirement.</p><label htmlFor="hydration-exercise">Exercise minutes expected today</label><input id="hydration-exercise" type="number" min="0" max="600" value={exerciseMinutes} onChange={event=>setExerciseMinutes(event.target.value)} /><label htmlFor="hydration-climate">Conditions</label><select id="hydration-climate" value={climate} onChange={event=>setClimate(event.target.value as "typical"|"hot")}><option value="typical">Typical / climate controlled</option><option value="hot">Hot weather or heavy sweating</option></select><label htmlFor="hydration-manual">Clinician-provided daily fluid target · optional ({unit})</label><input id="hydration-manual" type="number" min={unit==="oz"?17:500} max={unit==="oz"?203:6000} value={manualTarget} onChange={event=>setManualTarget(event.target.value)} />{estimate.milliliters?<p><b>Starting target: {Math.round(hydrationDisplay(estimate.milliliters,unit))} {unit}/day</b></p>:<p role="status">An automatic estimate is paused because your saved information may need individualized fluid guidance.</p>}<button className="secondary" disabled={!estimate.milliliters} onClick={saveTarget}>Save daily target</button></details>
+    </div>
+    {message&&<p role="status" className="notice">{message}</p>}
+    {!!day.valid.length&&<details className="hydration-history"><summary>Today’s water log ({day.valid.length})</summary>{[...day.valid].reverse().map(entry=><div key={entry.id}><span>{new Date(entry.date).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})} · {hydrationDisplay(entry.milliliters,unit).toFixed(unit==="oz"?1:0)} {unit}</span><button aria-label={`Remove water logged at ${new Date(entry.date).toLocaleTimeString()}`} onClick={()=>setData({...data,hydrationEntries:entries.filter(item=>item.id!==entry.id)})}>Remove</button></div>)}</details>}
+    <p className="hydration-guidance">Reference values describe total water from beverages and food and are not exact personal requirements. Needs vary with activity, heat, pregnancy, illness, and medications. Do not override a prescribed fluid restriction. During exercise, avoid forcing excessive water; seek urgent help for confusion, fainting, severe weakness, or other signs of heat illness.</p>
+  </section>;
+}
 function Progress({
   data,
   setData,
@@ -6567,6 +6607,7 @@ function Progress({
         <p>This is a record of what happened—not a judgment or an automatic change to your plan.</p>
         {orderedCheckins.filter(entry=>typeof entry.notes==='string' && entry.notes.trim() && localDayForTimestamp(entry.date,Intl.DateTimeFormat().resolvedOptions().timeZone)>=weekly.start).map((entry,index)=><p key={entry.id || `${entry.date}-${index}`}>{new Date(entry.date).toLocaleDateString()}: {entry.notes}</p>)}
       </section>
+      <HydrationTracker data={data} setData={setData} />
       <BodyMetricRecorder data={data} setData={setData} />
       <WorkoutFeedbackRecorder data={data} setData={setData} />
       <section className="panel" aria-labelledby="workout-history-title">
