@@ -7553,7 +7553,8 @@ const defaultMeals: MealPrefs = {
   macroGoal: undefined,
   macroApproach: undefined,
   moneySaver: false,
-  pantryOnly: true,
+  // Build a complete calendar by default; pantry-only remains an explicit mode.
+  pantryOnly: false,
   groceryStore: "",
   householdAdults: 1,
   householdChildren: 0,
@@ -8458,6 +8459,8 @@ function Meals({
       dietPattern,
     }));
   };
+  const updatePrefs = (changes: Partial<MealPrefs>) =>
+    setPrefs((current) => ({ ...current, ...changes }));
   const save = () => {
     requestedPlanGeneration.current = true;
     const regenerated = { ...prefs, mealSchedule: undefined, mealRecipeIds: {}, mealGroceryOverrides: [] };
@@ -9759,7 +9762,7 @@ function Meals({
     const findAllowed = (pattern: RegExp) =>
       allowedRecipeItems.find((item) => pattern.test(item));
     const dishIngredients =
-      prefs.pantryOnly !== false
+      prefs.pantryOnly === true
         ? []
         : [
             /oat|pancake/.test(lower) ? findAllowed(/oat/i) : undefined,
@@ -10073,7 +10076,7 @@ function Meals({
     recipeUsesOnlyPantry(fullRecipeFor(option.title), pantryItems),
   );
   const selectedVideoMeals =
-    prefs.pantryOnly !== false
+    prefs.pantryOnly === true
       ? pantryExactVideoMeals
       : compatibleVideoMeals;
   const compatibleDiscoveredRecipe = (recipe: LiveVideoRecipe) =>
@@ -10960,16 +10963,20 @@ function Meals({
                 "Macro guidance",
                 "Appliances & sweet treats",
               ][setupStep]
-            : "Your flexible meal flow"
+            : "Your week, made to fit"
         }
         sub={
           mode === "setup"
             ? "Tell us what you actually enjoy. Picky eaters are welcome here."
-            : "Simple meals built around your tastes, routine, and the information you shared."
+            : "Recipes, a clear week at a glance, and one practical shopping list—shaped by the way you eat and live."
         }
       />
       {mode === "setup" ? (
         <>
+          <section className="mise-meal-intro">
+            <div><span>YOUR FOOD, YOUR WEEK</span><h2>Tell Flow how you eat. We’ll plan the rest.</h2><p>Start with your eating style, then shape the week around your food, kitchen, household, schedule, and budget.</p></div>
+            <div className="mise-meal-promises"><span>✦ Safe for your rules</span><span>◷ Built around your day</span><span>▤ One clear grocery list</span></div>
+          </section>
           <div className="stepper meal-question-progress">
             {Array.from({ length: 9 }, (_, i) => (
               <i key={i} className={i <= setupStep ? "done" : ""} />
@@ -10984,6 +10991,11 @@ function Meals({
                 />
                 {prefs.dietPattern && (
                   <>
+                    <div className="meal-plan-mode" role="group" aria-label="Meal plan ingredient strategy">
+                      <button type="button" aria-pressed={prefs.pantryOnly === true} className={prefs.pantryOnly === true ? "selected" : ""} onClick={() => updatePrefs({ pantryOnly: true })}>Use what I have</button>
+                      <button type="button" aria-pressed={prefs.pantryOnly !== true} className={prefs.pantryOnly !== true ? "selected" : ""} onClick={() => updatePrefs({ pantryOnly: false })}>Plan my week + grocery list</button>
+                    </div>
+                    <p className="meal-plan-mode-note">{prefs.pantryOnly === true ? "We’ll use only confirmed kitchen ingredients. If the list cannot make a complete meal, Flow will tell you what is missing." : "Flow will prioritize your kitchen first, then choose compatible recipes and collect only the missing ingredients."}</p>
                     <div className="food-tabs">
                       {foodGroups.map((g, i) => (
                         <button
@@ -12254,7 +12266,7 @@ function Meals({
         <>
           <section className="meal-overview">
             <div>
-              <span>THIS WEEK’S APPROACH</span>
+                <span>THIS WEEK’S APPROACH</span>
               <h2>{prefs.style}</h2>
               <p>
                 Familiar foods ·{" "}
@@ -13136,23 +13148,23 @@ function Meals({
             <section className="pantry-priority">
               <div>
                 <span>
-                  {prefs.pantryOnly !== false
+              {prefs.pantryOnly === true
                     ? "PANTRY-ONLY PLAN"
                     : "EXPANDED PLAN"}
                 </span>
                 <h3>
-                  {prefs.pantryOnly !== false
+                  {prefs.pantryOnly === true
                     ? "Exact recipes from only what you listed"
                     : "Additional ingredients included"}
                 </h3>
                 <p>
-                  {prefs.pantryOnly !== false
+                  {prefs.pantryOnly === true
                     ? `Flow only shows verified video recipes when your kitchen list contains every required ingredient—without quietly adding foods.`
                     : `This optional version adds useful ingredients. Everything missing appears in the grocery list below.`}
                 </p>
               </div>
               <div className="pantry-plan-actions">
-                {prefs.pantryOnly === false && (
+                {prefs.pantryOnly !== true && (
                   <button
                     onClick={() => {
                       const next = { ...prefs, pantryOnly: true };
@@ -13165,9 +13177,9 @@ function Meals({
                   </button>
                 )}
                 <button
-                  className={prefs.pantryOnly !== false ? "primary" : ""}
+                  className={prefs.pantryOnly === true ? "primary" : ""}
                   onClick={() => {
-                    if (prefs.pantryOnly !== false) {
+                    if (prefs.pantryOnly === true) {
                       const next = { ...prefs, pantryOnly: false };
                       setPrefs(next);
                       setData({ ...data, mealPrefs: next });
@@ -13175,11 +13187,11 @@ function Meals({
                     } else setPlanVersion((v) => v + 1);
                   }}
                 >
-                  {prefs.pantryOnly !== false
+                  {prefs.pantryOnly === true
                     ? "Make a plan with new ingredients + grocery list"
                     : "Make a different expanded plan"}
                 </button>
-                {prefs.pantryOnly !== false && (
+                {prefs.pantryOnly === true && (
                   <button onClick={() => setPlanVersion((v) => v + 1)}>
                     Create different pantry meals
                   </button>
@@ -13187,7 +13199,7 @@ function Meals({
               </div>
             </section>
           )}
-          {prefs.pantryOnly !== false &&
+          {prefs.pantryOnly === true &&
             pantryItems.length > 0 &&
             selectedVideoMeals.length === 1 && (
               <section className="repeat-meal-notice">
@@ -13212,7 +13224,7 @@ function Meals({
                 </button>
               </section>
             )}
-          {prefs.pantryOnly !== false &&
+          {prefs.pantryOnly === true &&
             pantryItems.length > 0 &&
             selectedVideoMeals.length === 0 && (
               <section className="no-video-pantry-match">
@@ -13249,7 +13261,7 @@ function Meals({
                 </div>
               </section>
             )}
-          {prefs.pantryOnly === false && selectedVideoMeals.length === 0 && (
+          {prefs.pantryOnly !== true && selectedVideoMeals.length === 0 && (
             <section className="no-video-pantry-match">
               <span>NO SAFE SHARED MATCH</span>
               <h3>
@@ -13275,8 +13287,8 @@ function Meals({
           <section className="grocery-spotlight">
             <div className="grocery-spotlight-icon">▤</div>
             <div className="grocery-spotlight-copy">
-              <span>GROCERY &amp; STORE TOOLS</span>
-              <h3>Plan your food and your shopping together</h3>
+                <span>GROCERY &amp; STORE TOOLS</span>
+                <h3>{prefs.pantryOnly === true ? "Your kitchen-first shopping list" : "Your week and shopping list"}</h3>
               <p>
                 Choose whether Flow should use only your kitchen or add missing
                 ingredients with a consolidated list, estimated cost, and store
@@ -13301,7 +13313,7 @@ function Meals({
             </div>
             <div className="grocery-spotlight-actions">
               <button
-                className={prefs.pantryOnly === false ? "primary" : ""}
+                className={prefs.pantryOnly !== true ? "primary" : ""}
                 onClick={() => {
                   const next = { ...prefs, pantryOnly: false };
                   setPrefs(next);
@@ -13320,7 +13332,7 @@ function Meals({
                 Make my grocery list
               </button>
               <button
-                className={prefs.pantryOnly !== false ? "selected" : ""}
+                className={prefs.pantryOnly === true ? "selected" : ""}
                 onClick={() => {
                   const next = { ...prefs, pantryOnly: true };
                   setPrefs(next);
@@ -13750,7 +13762,7 @@ function Meals({
               </article>
             ))}
           </div>
-          {(prefs.pantryOnly === false || prefs.groceryScope?.kind === "recipe") && (
+          {(prefs.pantryOnly !== true || prefs.groceryScope?.kind === "recipe") && (
             <section className="grocery-builder" id="grocery-tools">
               <div>
                 <span>OPTIONAL GROCERY HELPER</span>

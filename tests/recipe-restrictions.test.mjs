@@ -33,6 +33,7 @@ test('all supported eating-style labels are recognized and restrictive styles ex
   assert.equal(validateRecipe(recipe(['rice', 'beans']), { eatingStyle: 'Carnivore' }).allowed, false);
   assert.equal(validateRecipe(recipe(['steak', 'apple']), { eatingStyle: 'Carnivore + fruit' }).allowed, true);
   assert.equal(validateRecipe(recipe(['chicken', 'mango']), { eatingStyle: 'Carnivore + fruit' }).allowed, true);
+  assert.equal(validateRecipe(recipe(['beef', 'pineapple']), { eatingStyle: 'Carnivore + fruit' }).allowed, true);
   assert.equal(validateRecipe(recipe(['steak', 'rice']), { eatingStyle: 'Carnivore + fruit' }).allowed, false);
   assert.equal(validateRecipe(recipe(['salmon', 'broccoli']), { eatingStyle: 'Carnivore + fruit' }).allowed, false);
   assert.equal(validateRecipe(recipe(['chicken', 'rice']), { eatingStyle: 'Paleo' }).allowed, false);
